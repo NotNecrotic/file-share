@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # file-share installer / updater for Debian, Ubuntu, Fedora, RHEL, Arch (anything with systemd).
 #
-#   curl -fsSL https://raw.githubusercontent.com/<you>/file-share/main/install.sh | sudo bash
+#   curl -fsSL https://raw.githubusercontent.com/NotNecrotic/file-share/master/install.sh | sudo bash
 #
 # Run it again any time to update to the latest version. Your env file and data are kept.
 #
 # Options (environment variables):
 #   REPO_URL      git repo to install from
-#   BRANCH        branch to install (default: main)
+#   BRANCH        branch to install (default: master)
 #   APP_DIR       where the code goes            (default: /opt/file-share)
 #   DATA_PATH     database and core files        (default: /var/lib/file-share)
 #   STORAGE_PATH  uploaded files                 (default: /var/lib/file-share/files)
@@ -16,8 +16,8 @@
 #   NONINTERACTIVE=1  don't ask questions, use the values above
 set -euo pipefail
 
-REPO_URL="${REPO_URL:-https://github.com/CHANGE_ME/file-share.git}"
-BRANCH="${BRANCH:-main}"
+REPO_URL="${REPO_URL:-https://github.com/NotNecrotic/file-share.git}"
+BRANCH="${BRANCH:-master}"
 APP_DIR="${APP_DIR:-/opt/file-share}"
 SERVICE="file-share"
 SERVICE_USER="file-share"
@@ -29,7 +29,6 @@ die()  { printf 'Error: %s\n' "$*" >&2; exit 1; }
 
 [ "$(id -u)" -eq 0 ] || die "run as root (sudo)"
 command -v systemctl >/dev/null || die "systemd is required"
-case "$REPO_URL" in *CHANGE_ME*) die "set REPO_URL to your GitHub repo (or edit the default at the top of install.sh)";; esac
 
 # Ask a question on the terminal even when this script is piped from curl.
 ask() { # ask <var> <question> <default>

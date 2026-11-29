@@ -12,7 +12,7 @@ Built with Node.js + TypeScript, Express and the built-in SQLite in Node (no nat
 ## Install (Linux with systemd)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/<you>/file-share/main/install.sh | sudo REPO_URL=https://github.com/<you>/file-share.git bash
+curl -fsSL https://raw.githubusercontent.com/NotNecrotic/file-share/master/install.sh | sudo bash
 ```
 
 The installer:
@@ -27,10 +27,10 @@ Then point your proxy at it and open the site. The first visit shows **Create ac
 To skip the questions, pass the values as variables and set `NONINTERACTIVE=1`:
 
 ```bash
-curl -fsSL .../install.sh | sudo NONINTERACTIVE=1 REPO_URL=... DATA_PATH=/var/lib/file-share STORAGE_PATH=/mnt/big-disk/files PORT=3000 bash
+curl -fsSL https://raw.githubusercontent.com/NotNecrotic/file-share/master/install.sh | sudo NONINTERACTIVE=1 DATA_PATH=/var/lib/file-share STORAGE_PATH=/mnt/big-disk/files PORT=3000 bash
 ```
 
-Tip: edit the `REPO_URL` default at the top of `install.sh` to your repo so you don't have to pass it.
+To install from a fork, pass `REPO_URL=https://github.com/<user>/file-share.git` (and `BRANCH=...` if it isn't `master`).
 
 ### Commands
 

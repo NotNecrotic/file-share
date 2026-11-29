@@ -2,27 +2,39 @@ import {
   createIcons, ArrowLeft, ArrowRight, Calendar, Check, CircleAlert, CloudUpload, Copy, Download, Ellipsis, Eye, File,
   FileArchive, FileText, FileType, Files, Film, HardDrive, Image, KeyRound, LayoutDashboard, LayoutGrid, Link, List,
   Lock, LogOut, MailPlus, Moon, Music, Pencil, Play, RefreshCw, Search, Shield, Sun, Trash2, Upload, User, UserCheck,
-  UserPlus, UserX, X,
+  UserPlus, UserX, X, Bell, Users, Tag, Settings as SettingsIcon, Unlink, Clock,
 } from 'lucide';
 
 const ICONS = {
   ArrowLeft, ArrowRight, Calendar, Check, CircleAlert, CloudUpload, Copy, Download, Ellipsis, Eye, File, FileArchive,
   FileText, FileType, Files, Film, HardDrive, Image, KeyRound, LayoutDashboard, LayoutGrid, Link, List, Lock, LogOut,
   MailPlus, Moon, Music, Pencil, Play, RefreshCw, Search, Shield, Sun, Trash2, Upload, User, UserCheck, UserPlus, UserX, X,
+  Bell, Users, Tag, Settings: SettingsIcon, Unlink, Clock,
 };
 
 /* =========================================================================================
    Types
    ========================================================================================= */
 type Kind = 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'other';
-interface Me { id: number; username: string; displayName: string; role: 'admin' | 'user'; mustChangePassword: boolean }
+interface Me {
+  id: number; username: string; displayName: string; role: 'admin' | 'user'; mustChangePassword: boolean;
+  avatar: string | null; decoration: string | null; hasPassword: boolean; hasDiscord: boolean;
+}
 interface AppState {
   needsSetup: boolean; user: Me | null; publicUrl: string; allowSharing: boolean;
-  defaultExpiryDays: number; maxUploadBytes: number;
+  defaultExpiryDays: number; maxUploadBytes: number; discord: boolean; unread: number;
 }
-interface FileItem { id: string; name: string; size: number; mime: string; kind: Kind; createdAt: number; owner: string; mine: boolean; shared: boolean }
+type Visibility = 'private' | 'friends';
+interface FileItem {
+  id: string; name: string; size: number; mime: string; kind: Kind; createdAt: number; owner: string; mine: boolean; shared: boolean;
+  visibility: Visibility; description: string;
+}
+interface UserCard { id: number; username: string; displayName: string; avatar: string | null; decoration: string | null }
+interface Clip { id: string; name: string; size: number; mime: string; kind: Kind; createdAt: number; visibility: Visibility; description: string; owner: UserCard }
+interface ClipDetail extends Clip { tags: UserCard[]; canEdit: boolean; isOwner: boolean }
+interface Notice { id: number; type: string; read: boolean; createdAt: number; file: { id: string; name: string } | null; actor: UserCard | null }
 interface Share { slug: string; expiresAt: number | null; hasPassword: boolean; allowDownload: boolean; views: number; downloads: number; fileId?: string; name?: string; kind?: Kind }
-interface AdminUser { id: number; username: string; displayName: string; role: 'admin' | 'user'; mustChangePassword: boolean; disabled: boolean; quotaBytes: number | null; usedBytes: number }
+interface AdminUser { id: number; username: string; displayName: string; avatar: string | null; decoration: string | null; role: 'admin' | 'user'; mustChangePassword: boolean; disabled: boolean; quotaBytes: number | null; usedBytes: number }
 interface Invite { token: string; role: string; expiresAt: number; usedAt: number | null; usedBy: string | null }
 interface Settings { publicUrl: string; maxUploadBytes: number; defaultExpiryDays: number; defaultQuotaBytes: number; allowSharing: boolean; adminSeesAll: boolean }
 
@@ -65,6 +77,33 @@ function fmtExpiry(ts: number | null): string {
   return `in ${Math.round(ms / 864e5)} days`;
 }
 const initials = (name: string) => name.split(/[\s._-]+/).filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase() || '?';
+
+/** Round avatar with the Discord avatar decoration on top, or initials. */
+function avatar(u: { displayName: string; avatar: string | null; decoration: string | null }, size = 32): string {
+  const pic = u.avatar
+    ? `<img class="pic" src="${esc(u.avatar)}" alt="" referrerpolicy="no-referrer">`
+    : `<span class="pic ini" style="font-size:${Math.round(size * 0.4)}px">${esc(initials(u.displayName))}</span>`;
+  const deco = u.decoration ? `<img class="deco" src="${esc(u.decoration)}" alt="" referrerpolicy="no-referrer">` : '';
+  return `<span class="av" style="width:${size}px;height:${size}px">${pic}${deco}</span>`;
+}
+
+/** Escapes text and turns @username into a link to that profile. */
+function richText(text: string): string {
+  return esc(text).replace(/(^|[^\w@])@([a-zA-Z0-9_.-]{1,32})/g, (_m, pre, name) =>
+    `${pre}<a class="mention" href="/u/${name}" data-go="/u/${name}">@${name}</a>`);
+}
+
+const DISCORD_SVG = `<svg class="dc" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.32 4.37A19.8 19.8 0 0 0 15.43 3a13.6 13.6 0 0 0-.63 1.28 18.4 18.4 0 0 0-5.6 0A13.6 13.6 0 0 0 8.57 3a19.7 19.7 0 0 0-4.9 1.37C.57 9.03-.27 13.57.15 18.05a19.9 19.9 0 0 0 6.03 3.05c.49-.66.92-1.36 1.29-2.1-.71-.27-1.38-.6-2.02-.98.17-.12.34-.25.5-.38a14.2 14.2 0 0 0 12.1 0c.16.13.33.26.5.38-.64.38-1.32.71-2.02.98.37.74.8 1.44 1.29 2.1a19.9 19.9 0 0 0 6.03-3.05c.5-5.18-.84-9.69-3.55-13.68ZM8.02 15.33c-1.18 0-2.16-1.09-2.16-2.42s.95-2.42 2.16-2.42c1.21 0 2.18 1.1 2.16 2.42 0 1.33-.95 2.42-2.16 2.42Zm7.96 0c-1.18 0-2.16-1.09-2.16-2.42s.95-2.42 2.16-2.42c1.21 0 2.18 1.1 2.16 2.42 0 1.33-.95 2.42-2.16 2.42Z"/></svg>`;
+const discordBtn = (mode: string, label: string, extra = '') =>
+  `<a class="btn discord" href="/api/auth/discord?mode=${mode}${extra}">${DISCORD_SVG}${esc(label)}</a>`;
+
+function timeAgo(ts: number): string {
+  const s = Math.round((Date.now() - ts) / 1000);
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  return fmtDate(ts);
+}
 
 function randomPassword(): string {
   const words = ['amber', 'birch', 'cedar', 'delta', 'ember', 'flint', 'grove', 'harbor', 'iris', 'juniper', 'kelp', 'lumen',
@@ -198,7 +237,7 @@ const themeBtn = (extra = '') => `<button type="button" class="btn icon ghost th
    Router
    ========================================================================================= */
 let state: AppState;
-let tab: 'files' | 'shared' | 'admin' = 'files';
+let tab: 'files' | 'shared' | 'admin' | 'friends' | 'profile' | 'clip' = 'files';
 
 function go(path: string) {
   history.pushState(null, '', path);
@@ -207,7 +246,15 @@ function go(path: string) {
 
 async function route() {
   closeModal(); closeMenu();
+  friendsCache = null; // may belong to another account after signing out and in
   const p = location.pathname;
+  // Messages passed back from the Discord sign-in redirect.
+  const qs = new URLSearchParams(location.search);
+  if (qs.has('error') || qs.has('linked')) {
+    const err = qs.get('error');
+    history.replaceState(null, '', p);
+    setTimeout(() => (err ? toast(err, 'circle-alert') : toast('Discord linked')), 50);
+  }
   const share = p.match(/^\/s\/([A-Za-z0-9]+)$/);
   if (share) return sharePage(share[1]);
   try {
@@ -221,15 +268,18 @@ async function route() {
   if (invite) return invitePage(invite[1]);
   if (!state.user) return loginPage();
   if (state.user.mustChangePassword) return forcePasswordPage();
-  tab = p === '/shared' ? 'shared' : p === '/admin' && state.user.role === 'admin' ? 'admin' : 'files';
-  appShell();
+  const prof = p.match(/^\/u\/([A-Za-z0-9_.-]+)$/);
+  const clip = p.match(/^\/f\/([A-Za-z0-9]+)$/);
+  tab = p === '/shared' ? 'shared' : p === '/admin' && state.user.role === 'admin' ? 'admin'
+    : p === '/friends' ? 'friends' : prof ? 'profile' : clip ? 'clip' : 'files';
+  appShell(prof?.[1] ?? clip?.[1]);
 }
 window.addEventListener('popstate', route);
 
 /* =========================================================================================
    Auth screens (first-launch setup, login, invite, forced password change)
    ========================================================================================= */
-function authPage(title: string, sub: string, fields: string, label: string, submit: (form: HTMLFormElement) => Promise<void>, foot = '') {
+function authPage(title: string, sub: string, fields: string, label: string, submit: (form: HTMLFormElement) => Promise<void>, foot = '', alt = '') {
   root.innerHTML = `
     <div class="center"><form class="auth" novalidate>
       <div class="card-box">
@@ -237,6 +287,7 @@ function authPage(title: string, sub: string, fields: string, label: string, sub
         ${fields}
         <div class="error"></div>
         <button class="btn primary" style="justify-content:center">${esc(label)} ${icon('arrow-right')}</button>
+        ${alt ? `<div class="or"><span>or</span></div>${alt}` : ''}
       </div>
       ${foot ? `<p class="muted" style="text-align:center;font-size:13px">${foot}</p>` : ''}
     </form></div>${themeBtn('corner')}`;
@@ -268,7 +319,8 @@ function setupPage() {
       await api('POST', '/setup', { username: val(form, 'username'), password: val(form, 'password') });
       go('/');
     },
-    'This screen only appears the first time the app runs.');
+    'This screen only appears the first time the app runs.',
+    state.discord ? discordBtn('setup', 'Create with Discord') : '');
 }
 
 function loginPage() {
@@ -280,7 +332,8 @@ function loginPage() {
       await api('POST', '/auth/login', { username: val(form, 'username'), password: val(form, 'password') });
       route();
     },
-    'Got an invite? Open the link you were sent to create your account.');
+    'Got an invite? Open the link you were sent to create your account.',
+    state.discord ? discordBtn('login', 'Sign in with Discord') : '');
 }
 
 async function invitePage(token: string) {
@@ -301,7 +354,7 @@ async function invitePage(token: string) {
       checkConfirm(form);
       await api('POST', `/invites/${token}/accept`, { displayName: val(form, 'displayName'), username: val(form, 'username'), password: val(form, 'password') });
       go('/');
-    });
+    }, '', state.discord ? discordBtn('invite', 'Sign up with Discord', `&invite=${token}`) : '');
 }
 
 function forcePasswordPage() {
@@ -321,24 +374,28 @@ function forcePasswordPage() {
 /* =========================================================================================
    App shell
    ========================================================================================= */
-function appShell() {
+function appShell(param?: string) {
   const u = state.user!;
   const t = (id: typeof tab, path: string, ic: string, label: string) =>
     `<button data-go="${path}" class="${tab === id ? 'active' : ''}">${icon(ic)}<span>${label}</span></button>`;
   root.innerHTML = `
     <header class="top">
-      <nav class="tabs">${t('files', '/', 'files', 'Files')}${state.allowSharing ? t('shared', '/shared', 'link', 'Shared') : ''}</nav>
+      <nav class="tabs">${t('files', '/', 'files', 'Files')}${t('friends', '/friends', 'users', 'Friends')}${state.allowSharing ? t('shared', '/shared', 'link', 'Shared') : ''}</nav>
       <div class="search ${tab === 'files' ? '' : 'hidden'}">${icon('search')}<input class="input" id="q" placeholder="Search files…" value="${esc(query)}"></div>
       <div class="${tab === 'files' ? 'hidden' : 'grow'}"></div>
       <button class="btn primary" data-pick>${icon('upload')}<span class="lbl">Upload</span></button>
       ${themeBtn()}
-      <button class="avatar" id="avatarBtn" title="${esc(u.displayName)}">${esc(initials(u.displayName))}</button>
+      <button class="btn icon ghost bell" id="bellBtn" title="Notifications">${icon('bell')}<span class="dot ${state.unread ? '' : 'hidden'}">${state.unread}</span></button>
+      <button class="avatar-btn" id="avatarBtn" title="${esc(u.displayName)}">${avatar(u, 32)}</button>
     </header>
     <main id="main"></main>`;
   paint();
   $('#q')!.oninput = e => { query = (e.target as HTMLInputElement).value.toLowerCase(); renderFiles(); };
   if (tab === 'files') filesTab();
   else if (tab === 'shared') sharedTab();
+  else if (tab === 'friends') friendsPage();
+  else if (tab === 'profile') profilePage(param!);
+  else if (tab === 'clip') clipPage(param!);
   else adminTab();
 }
 
@@ -346,12 +403,16 @@ function profileMenu(anchor: HTMLElement) {
   const u = state.user!;
   menu(anchor, `
     <div style="padding:8px 10px"><b>${esc(u.displayName)}</b><div class="muted" style="font-size:12px">@${esc(u.username)} · ${u.role === 'admin' ? 'Admin' : 'User'}</div></div><hr>
-    ${u.role === 'admin' ? menuItem('admin', 'layout-dashboard', 'Admin dashboard') : ''}
-    ${menuItem('password', 'key-round', 'Change password')}<hr>
+    ${menuItem('profile', 'user', 'Your profile')}
+    ${menuItem('friends', 'users', 'Friends')}
+    ${menuItem('settings', 'settings', 'Settings')}
+    ${u.role === 'admin' ? menuItem('admin', 'layout-dashboard', 'Admin dashboard') : ''}<hr>
     ${menuItem('logout', 'log-out', 'Sign out')}`,
     a => {
+      if (a === 'profile') go(`/u/${u.username}`);
+      if (a === 'friends') go('/friends');
+      if (a === 'settings') settingsModal();
       if (a === 'admin') go('/admin');
-      if (a === 'password') changePasswordModal();
       if (a === 'logout') logout();
     });
 }
@@ -361,17 +422,41 @@ async function logout() {
   go('/');
 }
 
+function settingsModal() {
+  const u = state.user!;
+  const m = formModal('Settings', `
+    ${field('Display name', 'displayName', 'text', `value="${esc(u.displayName)}" maxlength="40"`)}
+    <div class="opt"><div class="row grow">${avatar(u, 40)}<div class="txt"><b>Discord</b>
+      <small>${u.hasDiscord ? 'Linked. Your avatar and decoration update each time you sign in with Discord.' : 'Link it to sign in with Discord and use your Discord avatar.'}</small></div></div>
+      ${u.hasDiscord ? `<button type="button" class="btn small" id="unlinkDc">${icon('unlink')}Unlink</button>`
+        : state.discord ? discordBtn('link', 'Link').replace('btn discord', 'btn discord small') : '<small class="muted">Not set up on this server</small>'}</div>
+    <div class="opt"><div class="txt"><b>Password</b><small>${u.hasPassword ? 'Used to sign in with your username.' : "You don't have one yet. Set one to sign in without Discord."}</small></div>
+      <button type="button" class="btn small" id="pwBtn">${icon('key-round')}${u.hasPassword ? 'Change' : 'Set password'}</button></div>`,
+    'Save',
+    async form => {
+      await api('PATCH', '/me', { displayName: val(form, 'displayName') });
+      closeModal();
+      toast('Saved');
+      route();
+    });
+  $('#pwBtn', m)!.onclick = changePasswordModal;
+  const un = $('#unlinkDc', m);
+  if (un) un.onclick = () => api('POST', '/auth/discord/unlink').then(() => { toast('Discord unlinked'); route(); }).catch(fail);
+}
+
 function changePasswordModal() {
-  formModal('Change password',
-    field('Current password', 'current', 'password', 'autocomplete="current-password"') +
+  formModal(state.user!.hasPassword ? 'Change password' : 'Set password',
+    (state.user!.hasPassword ? field('Current password', 'current', 'password', 'autocomplete="current-password"') : '') +
     field('New password', 'password', 'password', 'autocomplete="new-password" placeholder="At least 8 characters"') +
     field('Confirm new password', 'confirm', 'password', 'autocomplete="new-password"'),
     'Save',
     async form => {
       checkConfirm(form);
-      await api('POST', '/auth/password', { current: val(form, 'current'), password: val(form, 'password') });
+      const current = state.user!.hasPassword ? val(form, 'current') : undefined;
+      await api('POST', '/auth/password', { current, password: val(form, 'password') });
       closeModal();
-      toast('Password changed. Other devices were signed out.');
+      toast('Password saved. Other devices were signed out.');
+      state.user!.hasPassword = true;
     });
 }
 
@@ -428,7 +513,9 @@ function renderFiles() {
   if (!el || tab !== 'files') return;
   const list = files.filter(f => (filter === 'all' || kindGroup[f.kind] === filter) && f.name.toLowerCase().includes(query));
   $('#count')!.textContent = `${list.length} file${list.length === 1 ? '' : 's'}`;
-  const sharedIcon = (f: FileItem) => (f.shared ? `<span class="shared-dot" title="Has a share link">${icon('link')}</span>` : '');
+  const sharedIcon = (f: FileItem) =>
+    (f.visibility === 'friends' ? `<span class="shared-dot" title="Friends can see this">${icon('users')}</span>` : '') +
+    (f.shared ? `<span class="shared-dot" title="Has a share link">${icon('link')}</span>` : '');
   const owner = (f: FileItem) => (f.mine ? '' : ` · @${esc(f.owner)}`);
 
   if (!list.length) {
@@ -465,12 +552,15 @@ function download(url: string) {
 
 function fileMenu(anchor: HTMLElement, f: FileItem) {
   menu(anchor,
-    menuItem('open', 'eye', 'Open') +
-    (state.allowSharing ? menuItem('share', 'link', 'Share') : '') +
+    menuItem('open', 'eye', 'Open') + menuItem('page', 'arrow-right', 'Open clip page') +
+    (f.mine ? menuItem('details', 'tag', 'Friends, caption & tags') : '') +
+    (state.allowSharing ? menuItem('share', 'link', 'Share link') : '') +
     menuItem('dl', 'download', 'Download') + menuItem('rename', 'pencil', 'Rename') + '<hr>' +
     menuItem('delete', 'trash-2', 'Delete'),
     a => {
       if (a === 'open') openPreview(f);
+      if (a === 'page') go(`/f/${f.id}`);
+      if (a === 'details') detailsModal(f.id);
       if (a === 'share') openShare(f.id, f.name);
       if (a === 'dl') download(`${rawUrl(f)}?download=1`);
       if (a === 'rename') renameModal(f);
@@ -543,7 +633,9 @@ function openPreview(f: FileItem) {
       <button class="btn icon ghost" data-close>${icon('x')}</button></div>
     <div class="viewer">${viewerHTML(f.kind, rawUrl(f), f.name, dl)}</div>
     <div class="details"><span>${icon('hard-drive')}${fmtSize(f.size)}</span><span>${icon('calendar')}${fmtDate(f.createdAt)}</span>
-      <span>${icon('user')}@${esc(f.owner)}</span>${f.shared ? `<span>${icon('link')}Shared</span>` : ''}</div>`, 'wide');
+      <span>${icon('user')}@${esc(f.owner)}</span>${f.visibility === 'friends' ? `<span>${icon('users')}Friends</span>` : `<span>${icon('lock')}Private</span>`}
+      ${f.shared ? `<span>${icon('link')}Share link</span>` : ''}<span class="grow"></span><a href="/f/${f.id}" data-go="/f/${f.id}">Open clip page</a></div>
+      ${f.description ? `<div class="caption">${richText(f.description)}</div>` : ''}`, 'wide');
   paint();
   wireViewer($('.viewer', m)!, f.kind, rawUrl(f), dl);
 }
@@ -600,9 +692,10 @@ function openShare(fileId: string, name: string) {
 
 /* ---------- uploads ---------- */
 const picker = Object.assign(document.createElement('input'), { type: 'file', multiple: true });
-picker.onchange = () => { enqueue([...(picker.files ?? [])]); picker.value = ''; };
+picker.onchange = () => { uploadDialog([...(picker.files ?? [])]); picker.value = ''; };
 
-interface Upload { file: File; row: HTMLElement; done: boolean }
+interface UploadDetails { visibility: Visibility; description: string; tags: number[] }
+interface Upload { file: File; row: HTMLElement; done: boolean; details: UploadDetails }
 const queue: Upload[] = [];
 let uploading = false;
 
@@ -623,7 +716,7 @@ function updateTrayTitle() {
   $('#trayTitle')!.textContent = left ? `Uploading ${left} file${left === 1 ? '' : 's'}` : 'Uploads finished';
 }
 
-function enqueue(list: File[]) {
+function enqueue(list: File[], details: UploadDetails) {
   if (!list.length || !state?.user) return;
   const t = tray();
   for (const file of list) {
@@ -632,7 +725,7 @@ function enqueue(list: File[]) {
     row.innerHTML = `<div class="row"><span class="n"></span><span class="muted p">Waiting</span></div><div class="bar"><i></i></div>`;
     row.querySelector('.n')!.textContent = file.name;
     $('#trayList', t)!.appendChild(row);
-    queue.push({ file, row, done: false });
+    queue.push({ file, row, done: false, details });
   }
   updateTrayTitle();
   if (!uploading) runQueue();
@@ -645,7 +738,9 @@ async function runQueue() {
     const label = u.row.querySelector('.p') as HTMLElement;
     const bar = u.row.querySelector('.bar i') as HTMLElement;
     try {
-      await uploadOne(u.file, p => { bar.style.width = `${p}%`; label.textContent = `${Math.round(p)}%`; });
+      const id = await uploadOne(u.file, p => { bar.style.width = `${p}%`; label.textContent = `${Math.round(p)}%`; });
+      const d = u.details;
+      if (d.visibility !== 'private' || d.description || d.tags.length) await api('PATCH', `/files/${id}`, d);
       label.textContent = 'Done';
       bar.style.width = '100%';
     } catch (e) {
@@ -659,7 +754,7 @@ async function runQueue() {
   uploading = false;
 }
 
-function uploadOne(file: File, onProgress: (pct: number) => void): Promise<void> {
+function uploadOne(file: File, onProgress: (pct: number) => void): Promise<string> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `/api/files?name=${encodeURIComponent(file.name)}`);
@@ -667,7 +762,7 @@ function uploadOne(file: File, onProgress: (pct: number) => void): Promise<void>
     xhr.setRequestHeader('Content-Type', 'application/octet-stream');
     xhr.upload.onprogress = e => { if (e.lengthComputable) onProgress((e.loaded / e.total) * 100); };
     xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) return resolve();
+      if (xhr.status >= 200 && xhr.status < 300) return resolve(JSON.parse(xhr.responseText).id);
       let msg = `Upload failed (${xhr.status})`;
       try { msg = JSON.parse(xhr.responseText).error || msg; } catch { /* not JSON */ }
       reject(new Error(msg));
@@ -689,7 +784,7 @@ document.addEventListener('drop', e => {
   e.preventDefault();
   dragDepth = 0;
   document.body.classList.remove('dropping');
-  if (canDrop()) enqueue([...(e.dataTransfer?.files ?? [])]);
+  if (canDrop()) uploadDialog([...(e.dataTransfer?.files ?? [])]);
 });
 
 /* =========================================================================================
@@ -778,7 +873,7 @@ async function usersSection() {
   $('#userTable', body)!.innerHTML = `<table class="table">
     <thead><tr><th>User</th><th>Role</th><th class="hide-sm">Storage</th><th class="hide-sm">Status</th><th></th></tr></thead>
     <tbody>${users.map(u => `<tr style="cursor:default">
-      <td><div class="user-cell"><div class="avatar">${esc(initials(u.displayName))}</div>
+      <td><div class="user-cell">${avatar(u, 32)}
         <div><div>${esc(u.displayName)}${u.id === me ? ' <span class="muted">(you)</span>' : ''}</div><div class="muted" style="font-size:12px">@${esc(u.username)}</div></div></div></td>
       <td><span class="badge ${u.role === 'admin' ? 'accent' : ''}">${u.role === 'admin' ? icon('shield') : ''}${u.role}</span></td>
       <td class="muted hide-sm">${fmtSize(u.usedBytes)}${u.quotaBytes ? ` of ${fmtSize(u.quotaBytes)}` : ''}</td>
@@ -976,6 +1071,293 @@ async function sharePage(slug: string) {
 }
 
 /* =========================================================================================
+   Upload options, clip details, tagging
+   ========================================================================================= */
+let friendsCache: UserCard[] | null = null;
+async function myFriends(): Promise<UserCard[]> {
+  friendsCache ??= (await api<{ friends: UserCard[] }>('GET', '/friends')).friends;
+  return friendsCache;
+}
+
+const visibilityField = (v: Visibility) => `
+  <label class="field">Who can see it
+    <select class="input" name="visibility">
+      <option value="private" ${v === 'private' ? 'selected' : ''}>Only me</option>
+      <option value="friends" ${v === 'friends' ? 'selected' : ''}>My friends</option>
+    </select></label>`;
+const captionField = (text: string) => `
+  <label class="field">Caption<textarea class="input textarea" name="description" maxlength="1000" placeholder="Optional. Type @username to link someone.">${esc(text)}</textarea></label>`;
+
+/** Friend checkboxes, filled in once the list loads. Tagged friends can always see the clip. */
+async function fillTagPicker(m: HTMLElement, selected: Set<number>) {
+  const box = $('#tagPick', m)!;
+  try {
+    const list = await myFriends();
+    box.innerHTML = list.length
+      ? `<div class="pick">${list.map(f => `<label class="pick-item"><input type="checkbox" name="tag" value="${f.id}" ${selected.has(f.id) ? 'checked' : ''}>
+          ${avatar(f, 24)}<span>${esc(f.displayName)}</span></label>`).join('')}</div>
+        <small class="muted">Tagged friends get a notification and can always see the clip.</small>`
+      : `<small class="muted">Add friends to tag them in clips.</small>`;
+  } catch (e) { box.textContent = errMsg(e); }
+}
+const pickedTags = (form: HTMLFormElement) =>
+  [...form.querySelectorAll<HTMLInputElement>('input[name=tag]:checked')].map(i => Number(i.value));
+
+function uploadDialog(list: File[]) {
+  if (!list.length) return;
+  const last = (localStorage.getItem('fs-visibility') as Visibility) || 'private';
+  const names = list.length === 1 ? esc(list[0].name) : `${list.length} files`;
+  const m = formModal('Upload', `
+    <p class="muted" style="margin:0">${names}</p>
+    ${visibilityField(last)}
+    ${captionField('')}
+    <div class="field">Tag friends<div id="tagPick"><small class="muted">Loading friends…</small></div></div>`,
+    'Upload',
+    async form => {
+      const visibility = val(form, 'visibility') as Visibility;
+      localStorage.setItem('fs-visibility', visibility);
+      enqueue(list, { visibility, description: val(form, 'description'), tags: pickedTags(form) });
+      closeModal();
+    });
+  fillTagPicker(m, new Set());
+}
+
+async function detailsModal(id: string) {
+  let c: ClipDetail;
+  try { c = await api<ClipDetail>('GET', `/files/${id}`); } catch (e) { return fail(e); }
+  const m = formModal(`“${c.name}”`, `
+    ${visibilityField(c.visibility)}
+    ${captionField(c.description)}
+    ${c.isOwner ? `<div class="field">Tag friends<div id="tagPick"><small class="muted">Loading friends…</small></div></div>` : ''}`,
+    'Save',
+    async form => {
+      await api('PATCH', `/files/${id}`, {
+        visibility: val(form, 'visibility'), description: val(form, 'description'),
+        ...(c.isOwner ? { tags: pickedTags(form) } : {}),
+      });
+      closeModal();
+      toast('Saved');
+      if (tab === 'files') loadFiles(); else route();
+    });
+  if (c.isOwner) fillTagPicker(m, new Set(c.tags.map(t => t.id)));
+}
+
+/* =========================================================================================
+   Clip cards (feed, profiles)
+   ========================================================================================= */
+function clipGrid(list: Clip[], empty: string): string {
+  if (!list.length) return `<div class="empty">${empty}</div>`;
+  return `<div class="grid">${list.map(c => `
+    <a class="card clip" href="/f/${c.id}" data-go="/f/${c.id}">
+      <div class="thumb">${thumb(c as unknown as FileItem)}</div>
+      <div class="meta">${avatar(c.owner, 24)}<div class="txt"><div class="name" title="${esc(c.name)}">${esc(c.name)}</div>
+        <div class="sub">${esc(c.owner.displayName)} · ${fmtDate(c.createdAt)}</div></div></div>
+    </a>`).join('')}</div>`;
+}
+
+/* =========================================================================================
+   Friends page
+   ========================================================================================= */
+async function friendsPage() {
+  const main = $('#main')!;
+  main.innerHTML = `<div class="empty">Loading…</div>`;
+  let data: { friends: UserCard[]; incoming: UserCard[]; outgoing: UserCard[] };
+  let feed: Clip[];
+  try {
+    [data, feed] = await Promise.all([api('GET', '/friends'), api<Clip[]>('GET', '/feed')]);
+  } catch (e) { return fail(e); }
+  friendsCache = data.friends;
+  const person = (u: UserCard, actions: string) => `
+    <div class="person"><a href="/u/${esc(u.username)}" data-go="/u/${esc(u.username)}" class="row grow">${avatar(u, 36)}
+      <div class="txt"><b>${esc(u.displayName)}</b><small class="muted">@${esc(u.username)}</small></div></a>${actions}</div>`;
+  const act = (u: UserCard, a: string, label: string, primary = false) =>
+    `<button class="btn small ${primary ? 'primary' : ''}" data-friend="${esc(u.username)}" data-act="${a}">${label}</button>`;
+
+  main.innerHTML = `
+    <div class="page-head"><h1>Friends</h1><span class="badge">${data.friends.length}</span></div>
+    <div class="friends-layout">
+      <section>
+        <h2 class="h2">From your friends</h2>
+        <p class="muted small-gap">Clips your friends shared with friends, and clips you're tagged in.</p>
+        ${clipGrid(feed, `${icon('users')}<span>Nothing yet. When friends share clips with friends, they show up here.</span>`)}
+      </section>
+      <aside class="side">
+        <div class="panel tight">
+          <label class="field">Add a friend<div class="search" style="width:100%">${icon('search')}<input class="input" id="findUser" placeholder="Search by name" autocomplete="off"></div></label>
+          <div id="findResults"></div>
+        </div>
+        ${data.incoming.length ? `<div class="panel tight"><h2 class="h2">Requests</h2>
+          ${data.incoming.map(u => person(u, act(u, 'accept', 'Accept', true) + act(u, 'remove', 'Decline'))).join('')}</div>` : ''}
+        <div class="panel tight"><h2 class="h2">Your friends</h2>
+          ${data.friends.length ? data.friends.map(u => person(u, '')).join('') : '<small class="muted">No friends yet. Search above to add someone.</small>'}</div>
+        ${data.outgoing.length ? `<div class="panel tight"><h2 class="h2">Sent requests</h2>
+          ${data.outgoing.map(u => person(u, act(u, 'remove', 'Cancel'))).join('')}</div>` : ''}
+      </aside>
+    </div>`;
+  paint();
+
+  const known = new Map<string, string>();
+  data.friends.forEach(u => known.set(u.username, 'friends'));
+  data.incoming.forEach(u => known.set(u.username, 'incoming'));
+  data.outgoing.forEach(u => known.set(u.username, 'outgoing'));
+  let timer = 0;
+  $('#findUser')!.oninput = e => {
+    clearTimeout(timer);
+    const q = (e.target as HTMLInputElement).value.trim();
+    timer = window.setTimeout(async () => {
+      const box = $('#findResults');
+      if (!box) return;
+      if (!q) { box.innerHTML = ''; return; }
+      const found = await api<UserCard[]>('GET', `/users?q=${encodeURIComponent(q)}`).catch(() => []);
+      box.innerHTML = found.length ? found.map(u => {
+        const rel = known.get(u.username);
+        const a = rel === 'friends' ? '<small class="muted">Friends</small>' : rel === 'outgoing' ? '<small class="muted">Requested</small>'
+          : rel === 'incoming' ? act(u, 'accept', 'Accept', true) : act(u, 'add', 'Add', true);
+        return person(u, a);
+      }).join('') : '<small class="muted">No one found.</small>';
+      paint();
+    }, 200);
+  };
+}
+
+async function friendAction(username: string, act: string) {
+  try {
+    if (act === 'add' || act === 'accept') await api('POST', `/friends/${encodeURIComponent(username)}`);
+    else await api('DELETE', `/friends/${encodeURIComponent(username)}`);
+    friendsCache = null;
+    toast(act === 'add' ? 'Friend request sent' : act === 'accept' ? 'You are now friends' : 'Done');
+    route();
+  } catch (e) { fail(e); }
+}
+
+/* =========================================================================================
+   Profile page (/u/:username)
+   ========================================================================================= */
+async function profilePage(username: string) {
+  const main = $('#main')!;
+  main.innerHTML = `<div class="empty">Loading…</div>`;
+  let p: { user: UserCard; joinedAt: number; relation: string; hasDiscord: boolean; friendCount: number; clips: Clip[]; tagged: Clip[] };
+  try { p = await api('GET', `/users/${encodeURIComponent(username)}`); } catch (e) {
+    main.innerHTML = `<div class="empty">${icon('user')}<b style="color:var(--text)">No such user</b><span>${esc(errMsg(e))}</span></div>`;
+    return paint();
+  }
+  const u = p.user;
+  const btn = (a: string, label: string, ic: string, primary = false) =>
+    `<button class="btn ${primary ? 'primary' : ''}" data-friend="${esc(u.username)}" data-act="${a}">${icon(ic)}${label}</button>`;
+  const actions = {
+    self: `<button class="btn" id="editProfile">${icon('settings')}Edit profile</button>`,
+    friends: `<button class="btn" id="unfriend">${icon('user-check')}Friends</button>`,
+    outgoing: btn('remove', 'Cancel request', 'clock'),
+    incoming: btn('accept', 'Accept request', 'user-plus', true) + btn('remove', 'Decline', 'x'),
+    none: btn('add', 'Add friend', 'user-plus', true),
+  }[p.relation] ?? '';
+  document.title = u.displayName;
+  main.innerHTML = `
+    <div class="profile-head">
+      ${avatar(u, 96)}
+      <div class="grow"><h1>${esc(u.displayName)}</h1>
+        <div class="muted">@${esc(u.username)} · ${p.friendCount} friend${p.friendCount === 1 ? '' : 's'} · joined ${fmtDate(p.joinedAt)}${p.hasDiscord ? ` · ${DISCORD_SVG}` : ''}</div></div>
+      <div class="row">${actions}</div>
+    </div>
+    <h2 class="h2" style="margin:28px 0 12px">Clips</h2>
+    ${clipGrid(p.clips, p.relation === 'self' ? 'No clips yet.' : p.relation === 'friends' ? 'No clips shared with friends yet.' : 'Become friends to see clips they share with friends.')}
+    ${p.tagged.length ? `<h2 class="h2" style="margin:28px 0 12px">Tagged in</h2>${clipGrid(p.tagged, '')}` : ''}`;
+  paint();
+  const edit = $('#editProfile');
+  if (edit) edit.onclick = settingsModal;
+  const unf = $('#unfriend');
+  if (unf) unf.onclick = () => confirmModal('Remove friend', `Remove <b>${esc(u.displayName)}</b> from your friends?`, 'Remove', async () => {
+    await api('DELETE', `/friends/${encodeURIComponent(u.username)}`);
+    friendsCache = null;
+    route();
+  });
+}
+
+/* =========================================================================================
+   Clip page (/f/:id)
+   ========================================================================================= */
+async function clipPage(id: string) {
+  const main = $('#main')!;
+  main.innerHTML = `<div class="empty">Loading…</div>`;
+  let c: ClipDetail;
+  try { c = await api<ClipDetail>('GET', `/files/${id}`); } catch (e) {
+    main.innerHTML = `<div class="empty">${icon('lock')}<b style="color:var(--text)">Can't open this clip</b><span>${esc(errMsg(e))}</span></div>`;
+    return paint();
+  }
+  const src = `/api/files/${c.id}/raw`;
+  const dl = `${src}?download=1`;
+  document.title = c.name;
+  main.innerHTML = `
+    <div class="file-box clip-page">
+      <div class="viewer">${viewerHTML(c.kind, src, c.name, dl)}</div>
+      <div class="clip-body">
+        <div class="row" style="align-items:flex-start">
+          <div class="grow"><h1 class="clip-title">${esc(c.name)}</h1>
+            <a class="row owner" href="/u/${esc(c.owner.username)}" data-go="/u/${esc(c.owner.username)}">${avatar(c.owner, 28)}<b>${esc(c.owner.displayName)}</b>
+              <span class="muted">· ${fmtDate(c.createdAt)} · ${fmtSize(c.size)}</span></a></div>
+          <div class="row">
+            ${c.canEdit ? `<button class="btn" id="editClip">${icon('pencil')}<span class="lbl">Edit</span></button>` : ''}
+            ${c.canEdit && state.allowSharing ? `<button class="btn" id="shareClip">${icon('link')}<span class="lbl">Share link</span></button>` : ''}
+            <a class="btn primary" href="${dl}" download>${icon('download')}<span class="lbl">Download</span></a>
+          </div>
+        </div>
+        ${c.description ? `<p class="caption">${richText(c.description)}</p>` : ''}
+        <div class="row wrap">
+          <span class="badge">${c.visibility === 'friends' ? `${icon('users')}Friends` : `${icon('lock')}Private`}</span>
+          ${c.tags.map(t => `<a class="chip" href="/u/${esc(t.username)}" data-go="/u/${esc(t.username)}">${avatar(t, 20)}${esc(t.displayName)}</a>`).join('')}
+        </div>
+      </div>
+    </div>`;
+  paint();
+  wireViewer($('.viewer', main)!, c.kind, src, dl);
+  const ed = $('#editClip');
+  if (ed) ed.onclick = () => detailsModal(c.id);
+  const sh = $('#shareClip');
+  if (sh) sh.onclick = () => openShare(c.id, c.name);
+}
+
+/* =========================================================================================
+   Notifications
+   ========================================================================================= */
+function setUnread(n: number) {
+  state.unread = n;
+  const dot = $('#bellBtn .dot');
+  if (dot) { dot.textContent = n > 99 ? '99+' : String(n); dot.classList.toggle('hidden', !n); }
+}
+
+async function notificationsMenu(anchor: HTMLElement) {
+  let list: Notice[];
+  try { list = await api<Notice[]>('GET', '/notifications'); } catch (e) { return fail(e); }
+  const text = (n: Notice) => {
+    const who = `<b>${esc(n.actor?.displayName ?? 'Someone')}</b>`;
+    const file = `<b>${esc(n.file?.name ?? 'a clip')}</b>`;
+    return ({
+      friend_request: `${who} sent you a friend request`,
+      friend_accept: `${who} accepted your friend request`,
+      tag: `${who} tagged you in ${file}`,
+      friend_clip: `${who} shared ${file} with friends`,
+    } as Record<string, string>)[n.type] ?? `${who} did something`;
+  };
+  const target = (n: Notice) => n.type === 'friend_request' ? '/friends'
+    : n.file ? `/f/${n.file.id}` : n.actor ? `/u/${n.actor.username}` : '/';
+  menu(anchor, `<div class="notes">
+      <div class="notes-head"><b>Notifications</b></div>
+      ${list.length ? list.map(n => `<button data-a="${esc(target(n))}" class="note ${n.read ? '' : 'unread'}">
+        ${n.actor ? avatar(n.actor, 32) : icon('bell')}<span class="grow">${text(n)}<small class="muted">${timeAgo(n.createdAt)}</small></span></button>`).join('')
+        : '<div class="muted" style="padding:16px 12px">Nothing yet.</div>'}
+    </div>`, path => go(path));
+  const m = $('.menu');
+  if (m) { m.style.minWidth = '340px'; m.style.left = `${Math.max(8, Math.min(anchor.getBoundingClientRect().right - 340, innerWidth - 348))}px`; }
+  if (state.unread) api('POST', '/notifications/read').then(() => setUnread(0)).catch(() => {});
+}
+
+// Keep the bell up to date.
+setInterval(() => {
+  if (!state?.user || document.hidden || !$('#bellBtn')) return;
+  api<{ unread: number }>('GET', '/notifications/count').then(r => setUnread(r.unread)).catch(() => {});
+}, 60_000);
+
+/* =========================================================================================
    Global events
    ========================================================================================= */
 document.addEventListener('click', e => {
@@ -983,7 +1365,7 @@ document.addEventListener('click', e => {
   const at = <T extends HTMLElement = HTMLElement>(sel: string) => t.closest<T>(sel);
   let el: HTMLElement | null;
 
-  if (!t.closest('.menu') && !at('[data-menu],[data-umenu],#avatarBtn')) closeMenu();
+  if (!t.closest('.menu') && !at('[data-menu],[data-umenu],#avatarBtn,#bellBtn')) closeMenu();
 
   if (at('.theme-toggle')) {
     const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
@@ -995,7 +1377,12 @@ document.addEventListener('click', e => {
   if ((el = at('[data-switch]'))) return el.classList.toggle('on');
   if (at('[data-close]')) return closeModal();
   if (at('[data-logout]')) { e.preventDefault(); return logout(); }
-  if ((el = at('[data-go]'))) return go(el.dataset.go!);
+  if ((el = at('[data-go]'))) {
+    if (e.ctrlKey || e.metaKey) return; // let the browser open a new tab
+    e.preventDefault(); return go(el.dataset.go!);
+  }
+  if ((el = at('#bellBtn'))) return notificationsMenu(el);
+  if ((el = at('[data-friend]'))) return friendAction(el.dataset.friend!, el.dataset.act!);
   if (at('[data-pick]')) return picker.click();
   if ((el = at('#avatarBtn'))) return profileMenu(el);
   if ((el = at('[data-section]'))) { adminSection = el.dataset.section as typeof adminSection; return renderAdminSection(); }

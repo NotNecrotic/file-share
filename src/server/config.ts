@@ -15,6 +15,9 @@ export const config = {
   storagePath: path.resolve(env('STORAGE_PATH', './data/files')),
   /** Trust X-Forwarded-* headers from the reverse proxy. */
   trustProxy: env('TRUST_PROXY', 'true') === 'true',
+  /** Discord OAuth app (https://discord.com/developers/applications). Both empty = Discord sign-in off. */
+  discordClientId: env('DISCORD_CLIENT_ID', ''),
+  discordClientSecret: env('DISCORD_CLIENT_SECRET', ''),
 };
 
 fs.mkdirSync(config.dataPath, { recursive: true });

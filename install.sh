@@ -80,6 +80,14 @@ info "Using Node $(node -v) at $NODE_BIN"
 # ---------------------------------------------------------------- config
 if [ -f "$ENV_FILE" ]; then
   info "Keeping existing config at $ENV_FILE"
+  # Add settings introduced in newer versions.
+  if ! grep -q '^DISCORD_CLIENT_ID=' "$ENV_FILE"; then
+    printf '
+# Sign in with Discord (optional). See README: "Sign in with Discord".
+DISCORD_CLIENT_ID=
+DISCORD_CLIENT_SECRET=
+' >> "$ENV_FILE"
+  fi
   # shellcheck disable=SC1090
   set -a; . "$ENV_FILE"; set +a
   DATA_PATH="${DATA_PATH:-/var/lib/file-share}"; STORAGE_PATH="${STORAGE_PATH:-$DATA_PATH/files}"
@@ -100,6 +108,11 @@ DATA_PATH=$DATA_PATH
 STORAGE_PATH=$STORAGE_PATH
 # Trust X-Forwarded-* headers from your reverse proxy
 TRUST_PROXY=true
+
+# Sign in with Discord (optional). Create an app at https://discord.com/developers/applications,
+# add the redirect https://<your-domain>/api/auth/discord/callback under OAuth2, then fill these in.
+DISCORD_CLIENT_ID=
+DISCORD_CLIENT_SECRET=
 EOF
   chmod 640 "$ENV_FILE"
   info "Wrote $ENV_FILE"

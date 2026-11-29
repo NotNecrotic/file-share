@@ -9,6 +9,9 @@ import { filesRouter } from './files.js';
 import { sharesRouter, publicShareRouter } from './shares.js';
 import { adminRouter } from './admin.js';
 import { embedRouter } from './embed.js';
+import { discordRouter } from './discord.js';
+import { socialRouter } from './social.js';
+import { kindOf } from './files.js';
 
 const webDir = fileURLToPath(new URL('../web', import.meta.url));
 const app = express();
@@ -35,9 +38,11 @@ app.use('/api', (req, _res, next) => {
 });
 
 app.use('/api', authRouter);
+app.use('/api', discordRouter);
 app.use('/api/s', publicShareRouter);
 app.use('/api/admin', adminRouter);
 app.use('/api/files', filesRouter);
+app.use('/api', socialRouter(kindOf));
 app.use('/api', sharesRouter);
 app.use('/api', () => { throw new HttpError(404, 'Not found'); });
 

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { get, run, tx, getSettings, type UserRow } from './db.js';
+import { config } from './config.js';
 import { HttpError, hashPassword, verifyPassword, parseCookies, sha256, validUsername, validPassword, str, rateLimiter } from './util.js';
 
 const SESSION_DAYS = 30;
@@ -16,6 +17,8 @@ export function publicUser(u: UserRow) {
   return {
     id: u.id, username: u.username, displayName: u.display_name, role: u.role,
     mustChangePassword: !!u.must_change_pw,
+    avatar: u.avatar_url, decoration: u.decoration_url,
+    hasPassword: !!u.password_hash, hasDiscord: !!u.discord_id,
   };
 }
 
@@ -73,6 +76,8 @@ authRouter.get('/state', (req, res) => {
     allowSharing: s.allowSharing,
     defaultExpiryDays: s.defaultExpiryDays,
     maxUploadBytes: s.maxUploadBytes,
+    discord: !!(config.discordClientId && config.discordClientSecret),
+    unread: req.user ? get<{ n: number }>(`SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read = 0`, req.user.id)!.n : 0,
   });
 });
 
@@ -114,9 +119,12 @@ authRouter.post('/auth/logout', (req, res) => {
 authRouter.post('/auth/password', async (req, res) => {
   const u = req.user;
   if (!u) throw new HttpError(401, 'Not signed in');
-  const current = str(req.body?.current, 'Current password', { max: 200 });
   const next = validPassword(req.body?.password);
-  if (!(await verifyPassword(current, u.password_hash))) throw new HttpError(400, 'Current password is wrong');
+  // Accounts made with Discord have no password yet; they can set one without a current password.
+  if (u.password_hash) {
+    const current = str(req.body?.current, 'Current password', { max: 200 });
+    if (!(await verifyPassword(current, u.password_hash))) throw new HttpError(400, 'Current password is wrong');
+  }
   run(`UPDATE users SET password_hash = ?, must_change_pw = 0 WHERE id = ?`, await hashPassword(next), u.id);
   // Sign out other sessions, keep this one.
   const token = parseCookies(req)[COOKIE];

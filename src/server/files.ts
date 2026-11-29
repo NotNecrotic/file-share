@@ -9,6 +9,7 @@ import { all, get, run, getSettings, type FileRow, type UserRow } from './db.js'
 import { HttpError, randomId, str } from './util.js';
 import { requireUser } from './auth.js';
 import { thumbPath, videoInfo } from './media.js';
+import { announceIfNeeded, canEdit, canView, setTags, userCard } from './social.js';
 
 export type Kind = 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'other';
 
@@ -55,13 +56,11 @@ export function deleteStoredFile(id: string) {
   fs.rm(thumbPath(storagePathFor(id)), { force: true }, () => {});
 }
 
-function canAccess(u: UserRow, f: FileRow): boolean {
-  return f.owner_id === u.id || (u.role === 'admin' && getSettings().adminSeesAll);
-}
-
-function loadFile(req: Request): FileRow {
+/** Loads the file in :id. 'view' allows friends and tagged users; 'edit' only the owner (and admins). */
+function loadFile(req: Request, mode: 'view' | 'edit' = 'edit'): FileRow {
   const f = get<FileRow>(`SELECT * FROM files WHERE id = ?`, String(req.params.id));
-  if (!f || !canAccess(req.user!, f)) throw new HttpError(404, 'File not found');
+  if (!f || !canView(req.user!, f)) throw new HttpError(404, 'File not found');
+  if (mode === 'edit' && !canEdit(req.user!, f)) throw new HttpError(403, 'Only the owner can change this file');
   return f;
 }
 
@@ -84,6 +83,7 @@ filesRouter.get('/', (req, res) => {
   res.json(rows.map(f => ({
     id: f.id, name: f.name, size: f.size, mime: f.mime, kind: kindOf(f.mime),
     createdAt: f.created_at, owner: f.owner, mine: f.owner_id === u.id, shared: f.shares > 0,
+    visibility: f.visibility, description: f.description,
   })));
 });
 
@@ -126,19 +126,48 @@ filesRouter.post('/', async (req, res) => {
   run(`INSERT INTO files (id, owner_id, name, size, mime, created_at) VALUES (?, ?, ?, ?, ?, ?)`, id, u.id, name, size, type, created);
   // Make the thumbnail now so the first Discord embed is fast.
   if (kindOf(type) === 'video') {
-    videoInfo({ id, owner_id: u.id, name, size, mime: type, created_at: created, width: null, height: null }, dest).catch(() => {});
+    videoInfo({ id, owner_id: u.id, name, size, mime: type, created_at: created, width: null, height: null,
+      visibility: 'private', description: '', announced: 0 }, dest).catch(() => {});
   }
   res.json({ id, name, size, mime: type, kind: kindOf(type) });
 });
 
 filesRouter.get('/:id/raw', (req, res) => {
-  serveFile(res, loadFile(req), req.query.download === '1');
+  serveFile(res, loadFile(req, 'view'), req.query.download === '1');
 });
 
+/** Full details for the clip page. */
+filesRouter.get('/:id', (req, res) => {
+  const f = loadFile(req, 'view');
+  const owner = get<UserRow>(`SELECT * FROM users WHERE id = ?`, f.owner_id)!;
+  const tags = all<UserRow>(`SELECT u.* FROM file_tags t JOIN users u ON u.id = t.user_id
+    WHERE t.file_id = ? ORDER BY u.display_name COLLATE NOCASE`, f.id);
+  res.json({
+    id: f.id, name: f.name, size: f.size, mime: f.mime, kind: kindOf(f.mime), createdAt: f.created_at,
+    visibility: f.visibility, description: f.description, owner: userCard(owner), tags: tags.map(userCard),
+    canEdit: canEdit(req.user!, f), isOwner: f.owner_id === req.user!.id,
+  });
+});
+
+/** Rename, caption, visibility, tags. Every field is optional. */
 filesRouter.patch('/:id', (req, res) => {
   const f = loadFile(req);
-  const name = str(req.body?.name, 'Name', { max: 255 }).replace(/[\/\\\0]/g, '_');
-  run(`UPDATE files SET name = ?, mime = ? WHERE id = ?`, name, mime.lookup(name) || f.mime, f.id);
+  const b = req.body ?? {};
+  if (b.name !== undefined) {
+    const name = str(b.name, 'Name', { max: 255 }).replace(/[\/\\\0]/g, '_');
+    run(`UPDATE files SET name = ?, mime = ? WHERE id = ?`, name, mime.lookup(name) || f.mime, f.id);
+  }
+  if (b.description !== undefined) {
+    if (typeof b.description !== 'string' || b.description.length > 1000) throw new HttpError(400, 'Caption is too long');
+    run(`UPDATE files SET description = ? WHERE id = ?`, b.description.trim(), f.id);
+  }
+  if (b.visibility !== undefined) {
+    if (b.visibility !== 'private' && b.visibility !== 'friends') throw new HttpError(400, 'Invalid visibility');
+    run(`UPDATE files SET visibility = ? WHERE id = ?`, b.visibility, f.id);
+  }
+  // Only the owner tags people (they're the owner's friends).
+  if (b.tags !== undefined && f.owner_id === req.user!.id) setTags(f, req.user!.id, b.tags);
+  announceIfNeeded(get<FileRow>(`SELECT * FROM files WHERE id = ?`, f.id)!);
   res.json({ ok: true });
 });
 

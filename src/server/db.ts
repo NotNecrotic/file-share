@@ -61,10 +61,52 @@ db.exec(`
   );
 `);
 
-// Columns added after the first release. Video size, filled in by ffprobe (0 = probed but unknown).
-for (const col of ['width INTEGER', 'height INTEGER']) {
-  try { db.exec(`ALTER TABLE files ADD COLUMN ${col}`); } catch { /* already there */ }
-}
+// Columns added after the first release.
+const addColumns = (table: string, cols: string[]) => {
+  for (const col of cols) {
+    try { db.exec(`ALTER TABLE ${table} ADD COLUMN ${col}`); } catch { /* already there */ }
+  }
+};
+addColumns('files', [
+  'width INTEGER', 'height INTEGER',                 // video size from ffprobe (0 = probed but unknown)
+  "visibility TEXT NOT NULL DEFAULT 'private'",      // 'private' | 'friends'
+  "description TEXT NOT NULL DEFAULT ''",            // caption, may contain @mentions
+  'announced INTEGER NOT NULL DEFAULT 0',            // friends were notified about this clip
+]);
+addColumns('users', ['discord_id TEXT', 'avatar_url TEXT', 'decoration_url TEXT']);
+
+db.exec(`
+  CREATE UNIQUE INDEX IF NOT EXISTS users_discord ON users(discord_id) WHERE discord_id IS NOT NULL;
+
+  -- One row per pair. status 'pending' = requester asked addressee; 'accepted' = friends.
+  CREATE TABLE IF NOT EXISTS friendships (
+    requester_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    addressee_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    status       TEXT NOT NULL CHECK (status IN ('pending','accepted')),
+    created_at   INTEGER NOT NULL,
+    PRIMARY KEY (requester_id, addressee_id)
+  );
+  CREATE INDEX IF NOT EXISTS friendships_addressee ON friendships(addressee_id);
+
+  -- Friends tagged in a clip. Tagged users can always view it.
+  CREATE TABLE IF NOT EXISTS file_tags (
+    file_id TEXT NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    PRIMARY KEY (file_id, user_id)
+  );
+  CREATE INDEX IF NOT EXISTS file_tags_user ON file_tags(user_id);
+
+  CREATE TABLE IF NOT EXISTS notifications (
+    id         INTEGER PRIMARY KEY,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    type       TEXT NOT NULL,   -- friend_request | friend_accept | tag | friend_clip
+    actor_id   INTEGER REFERENCES users(id) ON DELETE CASCADE,
+    file_id    TEXT REFERENCES files(id) ON DELETE CASCADE,
+    read       INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS notifications_user ON notifications(user_id, created_at);
+`);
 
 /* ---------- typed helpers ---------- */
 type Param = string | number | bigint | null;
@@ -95,10 +137,12 @@ export interface UserRow {
   id: number; username: string; display_name: string; password_hash: string;
   role: 'admin' | 'user'; must_change_pw: number; disabled: number;
   quota_bytes: number | null; created_at: number;
+  discord_id: string | null; avatar_url: string | null; decoration_url: string | null;
 }
 export interface FileRow {
   id: string; owner_id: number; name: string; size: number; mime: string; created_at: number;
   width: number | null; height: number | null;
+  visibility: 'private' | 'friends'; description: string; announced: number;
 }
 export interface ShareRow {
   slug: string; file_id: string; created_by: number; password_hash: string | null;

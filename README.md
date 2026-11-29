@@ -53,10 +53,39 @@ file-share restart
 | `DATA_PATH` | `/var/lib/file-share` | SQLite database and other core files |
 | `STORAGE_PATH` | `$DATA_PATH/files` | Uploaded files |
 | `TRUST_PROXY` | `true` | Trust `X-Forwarded-*` headers from the proxy |
+| `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET` | empty | Turns on Sign in with Discord (see below) |
 
 Restart after changing it: `sudo systemctl restart file-share`. If you move `DATA_PATH` or `STORAGE_PATH`, also re-run the installer (or update `ReadWritePaths` in the service file) so the service is allowed to write there.
 
 Everything else (public URL, upload limit, default link expiry, storage limits, turning sharing off) is in **Admin dashboard → Settings**.
+
+### Sign in with Discord
+
+1. Go to <https://discord.com/developers/applications> → **New Application**.
+2. Open **OAuth2**, copy the **Client ID** and **Client Secret**, and under **Redirects** add
+   `https://share.example.com/api/auth/discord/callback` (your domain, exactly).
+3. Put them in `/etc/file-share/file-share.env`:
+   ```
+   DISCORD_CLIENT_ID=123456789012345678
+   DISCORD_CLIENT_SECRET=your-secret
+   ```
+4. Set **Public URL** in Admin dashboard → Settings to the same domain, then `sudo systemctl restart file-share`.
+
+Discord sign-in doesn't let strangers in. It works for:
+- **Existing users** who link Discord from **Settings** (profile menu), then sign in with it.
+- **Invited people**: the invite page has **Sign up with Discord**, which creates the account from their Discord profile.
+- **First launch**: the admin account can be created with Discord.
+
+Each Discord sign-in refreshes the user's avatar and avatar decoration. Accounts made with Discord have no password until the user sets one in Settings.
+
+### Friends, profiles and notifications
+
+- **Profiles** live at `/u/<username>` and show the user's avatar (with Discord decoration), their clips you're allowed to see, and clips they're tagged in.
+- **Friends**: send a request from someone's profile or the Friends page; once they accept, you're friends both ways.
+- **Who sees a clip**: pick **Only me** or **My friends** when uploading (change it later from the file menu or the clip page). Tagged friends can always see a clip, even if you unfriend them later. Share links still work as before for anyone.
+- **Tags**: tag friends when uploading or later. They get a notification and the clip shows on their profile under "Tagged in".
+- **Mentions**: `@username` in a caption becomes a link to that profile.
+- **Notifications** (bell icon): friend requests, accepted requests, being tagged, and friends sharing a clip with friends.
 
 ### Discord embeds
 
@@ -118,6 +147,7 @@ Code layout:
 
 ```
 src/server/   index.ts (app), config.ts (env), db.ts (schema, settings), auth.ts (setup, login, sessions, invites),
+              discord.ts (Discord sign-in), social.ts (profiles, friends, feed, tags, notifications),
               files.ts (upload, list, serve), shares.ts (share links + public access), admin.ts, cli.ts
 src/web/      index.html, styles.css, app.ts (the whole single-page UI)
 install.sh    installer / updater

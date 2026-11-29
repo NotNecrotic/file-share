@@ -33,7 +33,7 @@ adminRouter.get('/users', (_req, res) => {
   res.json(rows.map(u => ({
     id: u.id, username: u.username, displayName: u.display_name, role: u.role,
     mustChangePassword: !!u.must_change_pw, disabled: !!u.disabled, quotaBytes: u.quota_bytes,
-    usedBytes: u.used, createdAt: u.created_at,
+    usedBytes: u.used, createdAt: u.created_at, avatar: u.avatar_url, decoration: u.decoration_url,
   })));
 });
 

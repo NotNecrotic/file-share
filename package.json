@@ -1,0 +1,29 @@
+{
+  "name": "file-share",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Small self-hosted file share",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/build-web.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.web.json",
+    "start": "node --disable-warning=ExperimentalWarning dist/server/index.js",
+    "dev": "npm run build && npm start",
+    "cli": "node --disable-warning=ExperimentalWarning dist/server/cli.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "mime-types": "^3.0.1"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.3",
+    "@types/mime-types": "^3.0.1",
+    "@types/node": "^22.15.0",
+    "esbuild": "^0.25.0",
+    "lucide": "^0.525.0",
+    "typescript": "^5.8.0"
+  }
+}

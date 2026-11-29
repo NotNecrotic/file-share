@@ -136,6 +136,15 @@ filesRouter.get('/:id/raw', (req, res) => {
   serveFile(res, loadFile(req, 'view'), req.query.download === '1');
 });
 
+/** Video thumbnail (ffmpeg). 404 if there's no ffmpeg; the page then falls back to a <video> frame. */
+filesRouter.get('/:id/thumb.jpg', async (req, res) => {
+  const f = loadFile(req, 'view');
+  if (kindOf(f.mime) !== 'video') throw new HttpError(404, 'No thumbnail');
+  const info = await videoInfo(f, storagePathFor(f.id));
+  if (!info.thumb) throw new HttpError(404, 'No thumbnail');
+  res.sendFile(info.thumb, { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400' }, dotfiles: 'allow' });
+});
+
 /** Full details for the clip page. */
 filesRouter.get('/:id', (req, res) => {
   const f = loadFile(req, 'view');

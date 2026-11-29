@@ -77,8 +77,9 @@
   .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
     overflow: hidden; cursor: pointer; transition: transform .15s, box-shadow .15s, border-color .15s; position: relative; }
   .card:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
-  .thumb { aspect-ratio: 4/3; background: var(--surface-2); display: grid; place-items: center; position: relative; overflow: hidden; }
-  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb { aspect-ratio: 16/9; background: var(--surface-2); display: grid; place-items: center; position: relative; overflow: hidden; }
+  .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
+  .thumb .fill { position: absolute; inset: -16px; background: center/cover no-repeat; filter: blur(16px) brightness(.7); }
   .thumb .type-ico { width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center; }
   .thumb .type-ico svg { width: 26px; height: 26px; }
   .thumb .play { position: absolute; width: 40px; height: 40px; border-radius: 999px; background: rgba(0,0,0,.55);
@@ -125,8 +126,10 @@
   .modal-head h2 { font-size: 15px; margin: 0; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .modal-body { padding: 20px; display: grid; gap: 16px; }
   .modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--border); }
-  .viewer { background: var(--surface-2); display: grid; place-items: center; min-height: 360px; max-height: 64vh; overflow: auto; }
-  .viewer img, .viewer video { max-width: 100%; max-height: 64vh; display: block; }
+  .viewer { background: var(--surface-2); display: grid; place-items: center; min-height: 360px; max-height: 80vh; overflow: auto; }
+  .viewer:has(> video) { background: #000; }
+  /* Fit the whole clip on screen whatever its shape: wide clips fill the width, vertical ones the height. */
+  .viewer img, .viewer video { max-width: 100%; max-height: 80vh; display: block; }
   .viewer iframe { width: 100%; height: 64vh; border: 0; background: #fff; }
   .viewer pre { margin: 0; padding: 20px 24px; width: 100%; align-self: start; font: 13px/1.6 ui-monospace, "Cascadia Code", Menlo, monospace;
     white-space: pre-wrap; color: var(--text); }
@@ -203,7 +206,7 @@
   }
 
   /* ---------- app additions ---------- */
-  .thumb video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+  .thumb video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; display: block; pointer-events: none; }
   .row-name .mini video { width: 100%; height: 100%; object-fit: cover; }
   .empty { text-align: center; padding: 60px 20px; color: var(--muted); display: grid; gap: 8px; place-items: center; }
   .empty svg { width: 32px; height: 32px; }
@@ -278,3 +281,6 @@
   .menu button.note.unread { background: var(--surface-2); }
   @media (max-width: 860px) { .friends-layout { grid-template-columns: 1fr; } .side { order: -1; } }
   @media (max-width: 720px) { .profile-head { flex-wrap: wrap; } }
+  /* In the preview dialog, leave room for its header and footer so tall clips fit without scrolling. */
+  .modal.wide .viewer { max-height: calc(100vh - 190px); min-height: 240px; }
+  .modal.wide .viewer img, .modal.wide .viewer video { max-height: calc(100vh - 190px); }

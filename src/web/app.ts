@@ -500,13 +500,30 @@ async function loadFiles() {
   }
 }
 
+/**
+ * Thumbnail that keeps the clip's shape: the picture fits inside a 16:9 box and a blurred copy
+ * fills the leftover space, so vertical phone clips and ultrawide clips aren't cropped.
+ */
 function thumb(f: FileItem, mini = false): string {
-  if (f.kind === 'image') return `<img src="${rawUrl(f)}" alt="" loading="lazy">`;
+  const fill = (url: string) => (mini ? '' : `<div class="fill" style="background-image:url('${url}')"></div>`);
+  if (f.kind === 'image') return `${fill(rawUrl(f))}<img src="${rawUrl(f)}" alt="" loading="lazy">`;
   if (f.kind === 'video') {
-    return `<video src="${rawUrl(f)}#t=1" preload="metadata" muted playsinline></video>${mini ? '' : `<div class="play">${icon('play')}</div>`}`;
+    // Server-made frame if ffmpeg is installed; otherwise the img errors and is swapped for a <video> (see below).
+    const t = `/api/files/${f.id}/thumb.jpg`;
+    return `${fill(t)}<img src="${t}" alt="" loading="lazy" data-video-fallback="${rawUrl(f)}">${mini ? '' : `<div class="play">${icon('play')}</div>`}`;
   }
   return mini ? icon(kindIcon[f.kind]) : `<div class="type-ico t-${f.kind}">${icon(kindIcon[f.kind])}</div>`;
 }
+
+// No server thumbnail: show the video's own first frame instead, and drop the blurred fill.
+document.addEventListener('error', e => {
+  const img = e.target as HTMLElement;
+  if (!(img instanceof HTMLImageElement) || !img.dataset.videoFallback) return;
+  const v = document.createElement('video');
+  Object.assign(v, { src: `${img.dataset.videoFallback}#t=1`, preload: 'metadata', muted: true, playsInline: true });
+  img.parentElement?.querySelector('.fill')?.remove();
+  img.replaceWith(v);
+}, true);
 
 function renderFiles() {
   const el = $('#fileView');

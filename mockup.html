@@ -1,0 +1,665 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Files</title>
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script>
+  // apply theme before paint
+  (function () {
+    const t = localStorage.getItem('fs-theme') ||
+      (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    document.documentElement.dataset.theme = t;
+  })();
+</script>
+<style>
+  :root {
+    --bg: #ffffff; --surface: #ffffff; --surface-2: #f5f5f5; --border: #e5e5e5;
+    --text: #0a0a0a; --muted: #737373; --accent: #0a0a0a; --accent-fg: #fff;
+    --accent-soft: #f0f0f0; --danger: #0a0a0a; --ok: #0a0a0a;
+    --shadow: 0 1px 2px rgba(0,0,0,.04), 0 8px 24px rgba(0,0,0,.06);
+    --radius: 12px;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Inter, sans-serif;
+    color-scheme: light;
+  }
+  [data-theme="dark"] {
+    --bg: #0a0a0a; --surface: #0a0a0a; --surface-2: #171717; --border: #262626;
+    --text: #fafafa; --muted: #a3a3a3; --accent: #fafafa; --accent-fg: #0a0a0a;
+    --accent-soft: #1f1f1f; --danger: #fafafa; --ok: #fafafa;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.4);
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.45; }
+  svg.lucide { width: 18px; height: 18px; stroke-width: 1.75; flex-shrink: 0; }
+  button, input, select { font: inherit; color: inherit; }
+  .hidden { display: none !important; }
+
+  /* ---------- primitives ---------- */
+  .btn { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px;
+    border-radius: 9px; border: 1px solid var(--border); background: var(--surface);
+    cursor: pointer; font-weight: 500; white-space: nowrap; transition: background .15s, border-color .15s; }
+  .btn:hover { background: var(--surface-2); }
+  .btn.primary { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .btn.ghost { border-color: transparent; background: transparent; }
+  .btn.ghost:hover { background: var(--surface-2); }
+  .btn.icon { width: 36px; padding: 0; justify-content: center; }
+  .btn.danger { color: var(--danger); }
+  .input { height: 36px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--border);
+    background: var(--surface); width: 100%; outline: none; }
+  .input:focus { border-color: var(--text); box-shadow: 0 0 0 3px var(--surface-2); }
+  label.field { display: grid; gap: 6px; font-weight: 500; font-size: 13px; }
+  .muted { color: var(--muted); }
+  .badge { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 2px 8px;
+    border-radius: 999px; background: var(--surface-2); color: var(--muted); font-weight: 500; }
+  .badge.accent { background: var(--text); color: var(--bg); }
+  .badge.ok { color: var(--ok); }
+
+  /* ---------- top bar ---------- */
+  header.top { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 16px;
+    height: 60px; padding: 0 24px; background: color-mix(in srgb, var(--bg) 85%, transparent);
+    backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); }
+  nav.tabs { display: flex; gap: 2px; margin-left: -8px; }
+  nav.tabs button { border: 0; background: none; padding: 6px 12px; border-radius: 8px; cursor: pointer;
+    color: var(--muted); font-weight: 500; display: flex; gap: 6px; align-items: center; }
+  nav.tabs button:hover { color: var(--text); background: var(--surface-2); }
+  nav.tabs button.active { color: var(--text); background: var(--surface-2); }
+  .search { position: relative; margin-left: auto; width: min(320px, 30vw); }
+  .search svg { position: absolute; left: 10px; top: 9px; color: var(--muted); width: 16px; height: 16px; }
+  .search .input { padding-left: 34px; }
+  .avatar { width: 32px; height: 32px; border-radius: 999px; background: var(--surface-2); color: var(--text);
+    display: grid; place-items: center; font-weight: 600; font-size: 13px; border: 0; cursor: pointer; }
+
+  main { max-width: 1120px; margin: 0 auto; padding: 28px 24px 120px; }
+  .page-head { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+  .page-head h1 { font-size: 20px; margin: 0; letter-spacing: -.01em; }
+  .page-head .spacer { flex: 1; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 9px; padding: 2px; background: var(--surface); }
+  .seg button { border: 0; background: none; height: 30px; padding: 0 10px; border-radius: 7px; cursor: pointer;
+    color: var(--muted); display: flex; align-items: center; gap: 6px; font-weight: 500; }
+  .seg button.active { background: var(--surface-2); color: var(--text); }
+
+  /* ---------- drop zone ---------- */
+  .drop { border: 1.5px dashed var(--border); border-radius: var(--radius); padding: 18px; display: flex;
+    align-items: center; gap: 12px; color: var(--muted); margin-bottom: 24px; background: var(--surface);
+    transition: border-color .15s, background .15s; cursor: pointer; }
+  .drop:hover, .drop.over { border-color: var(--text); background: var(--surface-2); color: var(--text); }
+  .drop .ico { width: 36px; height: 36px; border-radius: 10px; background: var(--surface-2); display: grid; place-items: center; }
+
+  /* ---------- grid ---------- */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 16px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    overflow: hidden; cursor: pointer; transition: transform .15s, box-shadow .15s, border-color .15s; position: relative; }
+  .card:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+  .thumb { aspect-ratio: 4/3; background: var(--surface-2); display: grid; place-items: center; position: relative; overflow: hidden; }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb .type-ico { width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center; }
+  .thumb .type-ico svg { width: 26px; height: 26px; }
+  .thumb .play { position: absolute; width: 40px; height: 40px; border-radius: 999px; background: rgba(0,0,0,.55);
+    color: #fff; display: grid; place-items: center; backdrop-filter: blur(4px); }
+  .thumb .play svg { width: 18px; height: 18px; fill: #fff; }
+  .thumb .dur { position: absolute; right: 8px; bottom: 8px; font-size: 11px; background: rgba(0,0,0,.6); color: #fff;
+    padding: 1px 6px; border-radius: 6px; }
+  .meta { padding: 10px 12px; display: flex; align-items: center; gap: 8px; }
+  .meta .name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meta .sub { font-size: 12px; color: var(--muted); }
+  .meta .txt { min-width: 0; flex: 1; }
+  .card .more { position: absolute; top: 8px; right: 8px; opacity: 0; transition: opacity .15s;
+    background: var(--surface); border: 1px solid var(--border); }
+  .card:hover .more { opacity: 1; }
+  .shared-dot { color: var(--muted); }
+  .shared-dot svg { width: 14px; height: 14px; }
+
+  /* type tiles: monochrome */
+  .t-video, .t-image, .t-audio, .t-text, .t-pdf, .t-other { background: var(--surface-2); color: var(--text); }
+
+  /* ---------- list / table ---------- */
+  .table { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--surface);
+    border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+  .table th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12px; padding: 10px 16px;
+    border-bottom: 1px solid var(--border); background: var(--surface); }
+  .table td { padding: 10px 16px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  .table tr:last-child td { border-bottom: 0; }
+  .table tbody tr { cursor: pointer; } .table tbody tr:hover td { background: var(--surface-2); }
+  .row-name { display: flex; align-items: center; gap: 10px; font-weight: 500; }
+  .row-name .mini { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; overflow: hidden; }
+  .row-name .mini img { width: 100%; height: 100%; object-fit: cover; }
+  .row-name .mini svg { width: 16px; height: 16px; }
+  td.actions { text-align: right; white-space: nowrap; }
+
+  /* ---------- modal ---------- */
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); backdrop-filter: blur(2px); z-index: 50;
+    display: grid; place-items: center; padding: 24px; animation: fade .15s; }
+  @keyframes fade { from { opacity: 0 } }
+  @keyframes pop { from { transform: scale(.97); opacity: 0 } }
+  .modal { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow);
+    width: min(460px, 100%); max-height: calc(100vh - 48px); overflow: auto; animation: pop .18s; }
+  .modal.wide { width: min(980px, 100%); display: flex; flex-direction: column; }
+  .modal-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 14px 20px; border-bottom: 1px solid var(--border); }
+  .modal-head h2 { font-size: 15px; margin: 0; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .modal-body { padding: 20px; display: grid; gap: 16px; }
+  .modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--border); }
+  .viewer { background: var(--surface-2); display: grid; place-items: center; min-height: 360px; max-height: 64vh; overflow: auto; }
+  .viewer img, .viewer video { max-width: 100%; max-height: 64vh; display: block; }
+  .viewer pre { margin: 0; padding: 20px 24px; width: 100%; align-self: start; font: 13px/1.6 ui-monospace, "Cascadia Code", Menlo, monospace;
+    white-space: pre-wrap; color: var(--text); }
+  .viewer .audio { display: grid; gap: 18px; place-items: center; padding: 40px; }
+  .viewer .audio .disc { width: 120px; height: 120px; border-radius: 24px; display: grid; place-items: center; }
+  .viewer .audio .disc svg { width: 48px; height: 48px; }
+  .viewer .none { display: grid; gap: 12px; place-items: center; text-align: center; padding: 40px; }
+  .viewer .none .type-ico { width: 72px; height: 72px; border-radius: 18px; display: grid; place-items: center; }
+  .viewer .none .type-ico svg { width: 34px; height: 34px; }
+  .details { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 12px 20px; font-size: 13px; color: var(--muted); border-top: 1px solid var(--border); }
+  .details span { display: inline-flex; gap: 6px; align-items: center; }
+  .details svg { width: 14px; height: 14px; }
+
+  .linkbox { display: flex; gap: 8px; }
+  .linkbox .input { font-family: ui-monospace, Menlo, monospace; font-size: 13px; background: var(--surface-2); }
+  .opt { display: flex; align-items: center; gap: 12px; }
+  .opt .txt { flex: 1; } .opt .txt b { display: block; font-weight: 500; } .opt .txt small { color: var(--muted); }
+  .switch { width: 36px; height: 20px; border-radius: 999px; background: var(--border); position: relative; cursor: pointer; border: 0; transition: background .15s; }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 999px; background: #fff; transition: transform .15s; box-shadow: 0 1px 2px rgba(0,0,0,.2); }
+  .switch.on { background: var(--accent); } .switch.on::after { transform: translateX(16px); background: var(--accent-fg); }
+  .existing { border: 1px solid var(--border); border-radius: 10px; }
+  .existing .item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; font-size: 13px; }
+  .existing .item + .item { border-top: 1px solid var(--border); }
+  .existing code { font-family: ui-monospace, Menlo, monospace; }
+
+  /* ---------- menu ---------- */
+  .menu { position: absolute; z-index: 60; background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    box-shadow: var(--shadow); padding: 4px; min-width: 180px; animation: pop .12s; }
+  .menu button { display: flex; width: 100%; align-items: center; gap: 10px; padding: 8px 10px; border: 0; background: none;
+    border-radius: 7px; cursor: pointer; text-align: left; }
+  .menu button:hover { background: var(--surface-2); }
+  .menu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+
+  /* ---------- upload tray / toast ---------- */
+  .tray { position: fixed; right: 20px; bottom: 20px; width: 320px; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; box-shadow: var(--shadow); z-index: 40; overflow: hidden; animation: pop .18s; }
+  .tray-head { display: flex; align-items: center; padding: 10px 12px 10px 16px; font-weight: 600; gap: 8px; border-bottom: 1px solid var(--border); }
+  .tray-head span { flex: 1; }
+  .up { padding: 10px 16px; display: grid; gap: 6px; font-size: 13px; }
+  .up .row { display: flex; justify-content: space-between; gap: 8px; }
+  .up .row .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar { height: 4px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .3s; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--text); color: var(--bg);
+    padding: 10px 16px; border-radius: 10px; display: flex; gap: 8px; align-items: center; z-index: 70; font-weight: 500; animation: pop .15s; }
+
+  /* ---------- auth + public ---------- */
+  .center { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+  .auth { width: min(380px, 100%); display: grid; gap: 24px; }
+  .auth .card-box { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 28px; display: grid; gap: 16px; box-shadow: var(--shadow); }
+  .auth h1 { margin: 0; font-size: 20px; } .auth p { margin: 0; }
+  .public { max-width: 880px; margin: 0 auto; padding: 24px; }
+  .public header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 28px; }
+  .public .file-box { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; box-shadow: var(--shadow); }
+  .public .file-bar { display: flex; align-items: center; gap: 14px; padding: 16px 20px; }
+  .public .file-bar .txt { flex: 1; min-width: 0; }
+  .public .file-bar b { display: block; font-size: 16px; }
+
+  .h2 { font-size: 15px; margin: 0; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .stat { border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; display: grid; gap: 6px; background: var(--surface); }
+  .stat b { font-size: 22px; letter-spacing: -.02em; }
+  .panel { border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; display: grid; gap: 16px; background: var(--surface); max-width: 640px; }
+  code { font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
+  @media (max-width: 720px) { .stats { grid-template-columns: 1fr 1fr; } }
+
+  /* mockup switcher (not part of the product) */
+  .switcher { position: fixed; left: 16px; bottom: 16px; z-index: 80; display: flex; gap: 2px; padding: 3px;
+    background: var(--text); border-radius: 10px; box-shadow: var(--shadow); }
+  .switcher button { border: 0; background: none; color: var(--bg); opacity: .6; padding: 6px 10px; border-radius: 7px; cursor: pointer; font-size: 12px; font-weight: 600; }
+  .switcher button.active { opacity: 1; background: color-mix(in srgb, var(--bg) 18%, transparent); }
+
+  @media (max-width: 720px) {
+    header.top { padding: 0 14px; gap: 10px; }
+    nav.tabs button span, .btn .lbl { display: none; }
+    .search { width: auto; flex: 1; }
+    main { padding: 20px 14px 100px; }
+    .grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .hide-sm { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ======================= APP ======================= -->
+<div id="screen-app">
+  <header class="top">
+    <nav class="tabs">
+      <button data-tab="files" class="active"><i data-lucide="files"></i><span>Files</span></button>
+      <button data-tab="shared"><i data-lucide="link"></i><span>Shared</span></button>
+    </nav>
+    <div class="search"><i data-lucide="search"></i><input class="input" id="q" placeholder="Search files…" /></div>
+    <button class="btn primary" id="uploadBtn"><i data-lucide="upload"></i><span class="lbl">Upload</span></button>
+    <button class="btn icon ghost theme-toggle" title="Toggle theme"><i data-lucide="moon"></i></button>
+    <button class="avatar" id="avatarBtn">AD</button>
+  </header>
+
+  <main>
+    <!-- Files -->
+    <section id="tab-files">
+      <div class="page-head">
+        <h1>Files</h1><span class="badge" id="count"></span>
+        <div class="spacer"></div>
+        <div class="seg hide-sm" id="filter">
+          <button class="active" data-f="all">All</button>
+          <button data-f="media">Media</button>
+          <button data-f="docs">Docs</button>
+          <button data-f="other">Other</button>
+        </div>
+        <div class="seg" id="viewSeg">
+          <button class="active" data-v="grid" title="Grid"><i data-lucide="layout-grid"></i></button>
+          <button data-v="list" title="List"><i data-lucide="list"></i></button>
+        </div>
+      </div>
+      <div class="drop" id="drop">
+        <div class="ico"><i data-lucide="cloud-upload"></i></div>
+        <div><b style="color:var(--text)">Drop files here</b> or click to browse · up to 10 GB per file</div>
+      </div>
+      <div id="fileView"></div>
+    </section>
+
+    <!-- Shared -->
+    <section id="tab-shared" class="hidden">
+      <div class="page-head"><h1>Shared links</h1><span class="badge">3 active</span></div>
+      <table class="table">
+        <thead><tr><th>File</th><th class="hide-sm">Link</th><th class="hide-sm">Expires</th><th>Views</th><th></th></tr></thead>
+        <tbody id="sharedRows"></tbody>
+      </table>
+    </section>
+
+    <!-- Admin dashboard (profile menu → Admin dashboard) -->
+    <section id="tab-admin" class="hidden">
+      <button class="btn ghost" style="margin:-6px 0 10px -10px" onclick="showTab('files')"><i data-lucide="arrow-left"></i>Back to files</button>
+      <div class="page-head">
+        <h1>Admin dashboard</h1>
+        <div class="spacer"></div>
+        <div class="seg" id="adminSeg">
+          <button class="active" data-a="users">Users</button>
+          <button data-a="invites">Invites</button>
+          <button data-a="settings">Settings</button>
+        </div>
+      </div>
+      <div class="stats">
+        <div class="stat"><span class="muted">Users</span><b>4</b></div>
+        <div class="stat"><span class="muted">Files</span><b>1,284</b></div>
+        <div class="stat"><span class="muted">Storage used</span><b>16.3 GB</b><div class="bar"><i style="width:33%"></i></div><small class="muted">of 50 GB free disk</small></div>
+        <div class="stat"><span class="muted">Active share links</span><b>3</b></div>
+      </div>
+
+      <div id="admin-users">
+        <div class="page-head" style="margin:28px 0 12px">
+          <h2 class="h2">Users</h2><div class="spacer"></div>
+          <button class="btn primary" id="addUserBtn"><i data-lucide="user-plus"></i><span class="lbl">Add user</span></button>
+        </div>
+        <table class="table">
+          <thead><tr><th>User</th><th>Role</th><th class="hide-sm">Storage</th><th class="hide-sm">Status</th><th></th></tr></thead>
+          <tbody id="userRows"></tbody>
+        </table>
+      </div>
+
+      <div id="admin-invites" class="hidden">
+        <div class="page-head" style="margin:28px 0 12px">
+          <h2 class="h2">Invite links</h2><div class="spacer"></div>
+          <button class="btn primary" id="inviteBtn"><i data-lucide="mail-plus"></i><span class="lbl">New invite</span></button>
+        </div>
+        <table class="table">
+          <thead><tr><th>Link</th><th>Role</th><th class="hide-sm">Expires</th><th class="hide-sm">Status</th><th></th></tr></thead>
+          <tbody>
+            <tr><td><code>/invite/Qx81mPzA4cTe</code></td><td><span class="badge">user</span></td><td class="muted hide-sm">in 6 days</td><td class="hide-sm"><span class="badge">Unused</span></td>
+              <td class="actions"><button class="btn icon ghost" title="Copy" onclick="toast('Invite copied')"><i data-lucide="copy"></i></button>
+              <button class="btn icon ghost" title="Revoke" onclick="toast('Invite revoked','trash-2')"><i data-lucide="trash-2"></i></button></td></tr>
+            <tr><td><code class="muted">/invite/Lm3vB9sQ0aWd</code></td><td><span class="badge">user</span></td><td class="muted hide-sm">—</td><td class="hide-sm"><span class="badge">Used by @jordan</span></td><td></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div id="admin-settings" class="hidden">
+        <h2 class="h2" style="margin:28px 0 12px">Settings</h2>
+        <div class="panel">
+          <label class="field">Public URL<input class="input" value="https://files.example.com"></label>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+            <label class="field">Max upload size<select class="input"><option>1 GB</option><option selected>10 GB</option><option>Unlimited</option></select></label>
+            <label class="field">Default link expiry<select class="input"><option>Never</option><option>1 day</option><option selected>7 days</option><option>30 days</option></select></label>
+          </div>
+          <label class="field">Default storage quota per user<select class="input"><option>None</option><option selected>10 GB</option><option>50 GB</option></select></label>
+          <div class="opt"><div class="txt"><b>Allow share links</b><small>Turn off to keep every file private to signed-in users</small></div><button class="switch on" onclick="this.classList.toggle('on')"></button></div>
+          <div class="opt"><div class="txt"><b>Admins can see all files</b><small>Otherwise each user only sees their own</small></div><button class="switch on" onclick="this.classList.toggle('on')"></button></div>
+          <div style="display:flex;justify-content:flex-end"><button class="btn primary" onclick="toast('Settings saved')">Save changes</button></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- ======================= FIRST LAUNCH: CREATE ACCOUNT ======================= -->
+<div id="screen-setup" class="hidden">
+  <div class="center">
+    <div class="auth">
+      <div class="card-box">
+        <div><h1>Create your account</h1><p class="muted">This is the first account, so it will be the admin. You can add other people later.</p></div>
+        <label class="field">Username<input class="input" placeholder="admin" /></label>
+        <label class="field">Password<input class="input" type="password" placeholder="At least 12 characters" /></label>
+        <label class="field">Confirm password<input class="input" type="password" /></label>
+        <button class="btn primary" style="justify-content:center" onclick="show('app')">Create account <i data-lucide="arrow-right"></i></button>
+      </div>
+      <p class="muted" style="text-align:center;font-size:13px">This screen only appears the first time the app runs.</p>
+    </div>
+  </div>
+  <button class="btn icon ghost theme-toggle" style="position:fixed;top:16px;right:16px"><i data-lucide="moon"></i></button>
+</div>
+
+<!-- ======================= LOGIN ======================= -->
+<div id="screen-login" class="hidden">
+  <div class="center">
+    <div class="auth">
+      <div class="card-box">
+        <div><h1>Sign in</h1><p class="muted">Welcome back.</p></div>
+        <label class="field">Username<input class="input" value="admin" /></label>
+        <label class="field">Password<input class="input" type="password" value="password" /></label>
+        <button class="btn primary" style="justify-content:center" onclick="show('app')">Sign in <i data-lucide="arrow-right"></i></button>
+      </div>
+      <p class="muted" style="text-align:center;font-size:13px">Got an invite? Open the link you were sent to create your account.</p>
+    </div>
+  </div>
+  <button class="btn icon ghost theme-toggle" style="position:fixed;top:16px;right:16px"><i data-lucide="moon"></i></button>
+</div>
+
+<!-- ======================= PUBLIC SHARE ======================= -->
+<div id="screen-public" class="hidden">
+  <div class="public">
+    <header>
+      <span></span>
+      <button class="btn icon ghost theme-toggle"><i data-lucide="moon"></i></button>
+    </header>
+    <div class="file-box">
+      <div class="viewer" id="publicViewer"></div>
+      <div class="file-bar">
+        <div class="type-ico t-video" style="width:40px;height:40px;border-radius:10px;display:grid;place-items:center"><i data-lucide="film"></i></div>
+        <div class="txt"><b>holiday-trip.mp4</b><span class="muted">248 MB · shared by admin · expires in 7 days</span></div>
+        <button class="btn primary"><i data-lucide="download"></i>Download</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="switcher">
+  <button data-s="setup">First launch</button>
+  <button data-s="app" class="active">App</button>
+  <button data-s="login">Login</button>
+  <button data-s="public">Public share</button>
+</div>
+
+<div id="layer"></div>
+
+<script>
+const VIDEO = 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4';
+const AUDIO = 'https://interactive-examples.mdn.mozilla.net/media/cc0-audio/t-rex-roar.mp3';
+const files = [
+  { id: 1, name: 'holiday-trip.mp4', kind: 'video', size: '248 MB', date: 'Today', dur: '2:14', src: VIDEO, shared: true, by: 'admin' },
+  { id: 2, name: 'sunset-coast.jpg', kind: 'image', size: '4.2 MB', date: 'Today', src: 'https://picsum.photos/id/1011/1200/800', thumb: 'https://picsum.photos/id/1011/400/300', by: 'admin' },
+  { id: 3, name: 'cat-dance.gif', kind: 'image', size: '3.1 MB', date: 'Yesterday', src: 'https://picsum.photos/id/1025/900/700', thumb: 'https://picsum.photos/id/1025/400/300', gif: true, shared: true, by: 'sam' },
+  { id: 4, name: 'release-notes.md', kind: 'text', size: '6 KB', date: 'Yesterday', by: 'admin',
+    body: '# Release notes — v0.4\n\n- Resumable uploads (tus)\n- Share links can now have a password\n- Video seeking works on mobile Safari\n- Dark mode follows the system by default\n\nThanks to everyone who tested!' },
+  { id: 5, name: 'podcast-ep12.mp3', kind: 'audio', size: '38 MB', date: 'Nov 26', src: AUDIO, by: 'jordan' },
+  { id: 6, name: 'mountains.png', kind: 'image', size: '8.7 MB', date: 'Nov 24', src: 'https://picsum.photos/id/1018/1200/800', thumb: 'https://picsum.photos/id/1018/400/300', by: 'admin' },
+  { id: 7, name: 'invoice-2026-11.pdf', kind: 'pdf', size: '182 KB', date: 'Nov 22', shared: true, by: 'admin' },
+  { id: 8, name: 'config.json', kind: 'text', size: '2 KB', date: 'Nov 20', by: 'sam',
+    body: '{\n  "listen": ":8080",\n  "data_dir": "/data",\n  "max_upload": "10GB",\n  "public_url": "https://files.example.com"\n}' },
+  { id: 9, name: 'project-backup.zip', kind: 'other', size: '1.4 GB', date: 'Nov 18', by: 'admin' },
+];
+const kindIcon = { video: 'film', image: 'image', audio: 'music', text: 'file-text', pdf: 'file-type', other: 'file-archive' };
+const group = { video: 'media', image: 'media', audio: 'media', text: 'docs', pdf: 'docs', other: 'other' };
+const users = [
+  { u: 'admin', n: 'Admin', role: 'admin', used: '12.4 GB', status: 'Active' },
+  { u: 'sam', n: 'Sam Rivera', role: 'user', used: '3.1 GB', status: 'Active' },
+  { u: 'jordan', n: 'Jordan Lee', role: 'user', used: '820 MB', status: 'Active' },
+  { u: 'alex', n: 'Alex Kim', role: 'user', used: '0 B', status: 'Must change password' },
+];
+const shares = [
+  { f: 1, slug: 'k7Qm2xPaV9', exp: 'in 7 days', views: 42 },
+  { f: 3, slug: 'Rt4LpZ8wQe', exp: 'Never', views: 9, pw: true },
+  { f: 7, slug: 'b2NcX5yHdM', exp: 'in 1 day', views: 1 },
+];
+let view = 'grid', filter = 'all', query = '';
+const $ = s => document.querySelector(s);
+const icons = () => window.lucide && lucide.createIcons();
+
+/* ---------- theme ---------- */
+function setThemeIcon() {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  document.querySelectorAll('.theme-toggle').forEach(b => b.innerHTML = `<i data-lucide="${dark ? 'sun' : 'moon'}"></i>`);
+  icons();
+}
+document.addEventListener('click', e => {
+  if (!e.target.closest('.theme-toggle')) return;
+  const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = t; localStorage.setItem('fs-theme', t); setThemeIcon();
+});
+
+/* ---------- screens ---------- */
+function show(s) {
+  ['setup', 'app', 'login', 'public'].forEach(x => $('#screen-' + x).classList.toggle('hidden', x !== s));
+  document.querySelectorAll('.switcher button').forEach(b => b.classList.toggle('active', b.dataset.s === s));
+  if (s === 'public') $('#publicViewer').innerHTML = `<video src="${VIDEO}" controls playsinline></video>`;
+  else $('#publicViewer').innerHTML = '';
+}
+document.querySelectorAll('.switcher button').forEach(b => b.onclick = () => show(b.dataset.s));
+
+/* ---------- tabs ---------- */
+function showTab(t) {
+  document.querySelectorAll('nav.tabs button').forEach(x => x.classList.toggle('active', x.dataset.tab === t));
+  ['files', 'shared', 'admin'].forEach(x => $('#tab-' + x).classList.toggle('hidden', x !== t));
+  scrollTo(0, 0);
+}
+document.querySelectorAll('nav.tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+document.querySelectorAll('#adminSeg button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#adminSeg button').forEach(x => x.classList.toggle('active', x === b));
+  ['users', 'invites', 'settings'].forEach(x => $('#admin-' + x).classList.toggle('hidden', x !== b.dataset.a));
+});
+
+/* ---------- files ---------- */
+function thumbHTML(f, mini) {
+  if (f.thumb) return `<img src="${f.thumb}" alt="" loading="lazy">`;
+  if (f.kind === 'video' && !mini) return `<div class="type-ico t-video"><i data-lucide="film"></i></div>`;
+  return mini ? `<i data-lucide="${kindIcon[f.kind]}"></i>` : `<div class="type-ico t-${f.kind}"><i data-lucide="${kindIcon[f.kind]}"></i></div>`;
+}
+function renderFiles() {
+  const list = files.filter(f => (filter === 'all' || group[f.kind] === filter) && f.name.toLowerCase().includes(query));
+  $('#count').textContent = list.length + ' files';
+  if (view === 'grid') {
+    $('#fileView').innerHTML = `<div class="grid">${list.map(f => `
+      <div class="card" data-id="${f.id}">
+        <div class="thumb">${thumbHTML(f)}
+          ${f.kind === 'video' ? `<div class="play"><i data-lucide="play"></i></div><span class="dur">${f.dur}</span>` : ''}
+          ${f.gif ? `<span class="dur">GIF</span>` : ''}
+        </div>
+        <div class="meta"><div class="txt"><div class="name">${f.name}</div><div class="sub">${f.size} · ${f.date}</div></div>
+          ${f.shared ? `<span class="shared-dot" title="Shared"><i data-lucide="link"></i></span>` : ''}</div>
+        <button class="btn icon more" data-menu="${f.id}"><i data-lucide="ellipsis"></i></button>
+      </div>`).join('')}</div>`;
+  } else {
+    $('#fileView').innerHTML = `<table class="table"><thead><tr><th>Name</th><th>Size</th><th class="hide-sm">Owner</th><th class="hide-sm">Added</th><th></th></tr></thead><tbody>
+      ${list.map(f => `<tr data-id="${f.id}">
+        <td><div class="row-name"><div class="mini t-${f.kind}">${thumbHTML(f, true)}</div>${f.name}
+          ${f.shared ? `<span class="shared-dot"><i data-lucide="link"></i></span>` : ''}</div></td>
+        <td class="muted">${f.size}</td><td class="muted hide-sm">${f.by}</td><td class="muted hide-sm">${f.date}</td>
+        <td class="actions"><button class="btn icon ghost" data-share="${f.id}" title="Share"><i data-lucide="link"></i></button>
+          <button class="btn icon ghost" data-dl="${f.id}" title="Download"><i data-lucide="download"></i></button>
+          <button class="btn icon ghost" data-menu="${f.id}"><i data-lucide="ellipsis"></i></button></td>
+      </tr>`).join('')}</tbody></table>`;
+  }
+  icons();
+}
+$('#fileView').addEventListener('click', e => {
+  const m = e.target.closest('[data-menu]'), s = e.target.closest('[data-share]'), d = e.target.closest('[data-dl]');
+  if (m) { e.stopPropagation(); return openMenu(m, +m.dataset.menu); }
+  if (s) { e.stopPropagation(); return openShare(+s.dataset.share); }
+  if (d) { e.stopPropagation(); return toast('Downloading…', 'download'); }
+  const item = e.target.closest('[data-id]'); if (item) openPreview(+item.dataset.id);
+});
+document.querySelectorAll('#viewSeg button').forEach(b => b.onclick = () => {
+  view = b.dataset.v; document.querySelectorAll('#viewSeg button').forEach(x => x.classList.toggle('active', x === b)); renderFiles();
+});
+document.querySelectorAll('#filter button').forEach(b => b.onclick = () => {
+  filter = b.dataset.f; document.querySelectorAll('#filter button').forEach(x => x.classList.toggle('active', x === b)); renderFiles();
+});
+$('#q').oninput = e => { query = e.target.value.toLowerCase(); renderFiles(); };
+
+/* ---------- overlay helpers ---------- */
+function modal(html, cls = '') {
+  $('#layer').innerHTML = `<div class="overlay"><div class="modal ${cls}">${html}</div></div>`;
+  $('#layer .overlay').onclick = e => { if (e.target.classList.contains('overlay') || e.target.closest("[data-close]")) closeModal(); };
+  icons();
+}
+function closeModal() { $('#layer').innerHTML = ''; }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal(); closeMenu(); } });
+function toast(msg, icon = 'check') {
+  const t = document.createElement('div'); t.className = 'toast'; t.innerHTML = `<i data-lucide="${icon}"></i>${msg}`;
+  document.body.appendChild(t); icons(); setTimeout(() => t.remove(), 1800);
+}
+
+/* ---------- preview ---------- */
+function viewerHTML(f) {
+  switch (f.kind) {
+    case 'image': return `<img src="${f.src}" alt="${f.name}">`;
+    case 'video': return `<video src="${f.src}" controls autoplay playsinline></video>`;
+    case 'audio': return `<div class="audio"><div class="disc t-audio"><i data-lucide="music"></i></div><audio src="${f.src}" controls></audio></div>`;
+    case 'text': return `<pre>${f.body.replace(/</g, '&lt;')}</pre>`;
+    case 'pdf': return `<div class="none"><div class="type-ico t-pdf"><i data-lucide="file-type"></i></div><b>PDF preview</b><span class="muted">Rendered with the browser's built-in viewer</span></div>`;
+    default: return `<div class="none"><div class="type-ico t-other"><i data-lucide="file-archive"></i></div><b>No preview for this file type</b><span class="muted">You can still download it.</span>
+      <button class="btn primary" onclick="toast('Downloading…','download')"><i data-lucide="download"></i>Download</button></div>`;
+  }
+}
+function openPreview(id) {
+  const f = files.find(x => x.id === id);
+  modal(`
+    <div class="modal-head"><div class="row-name" style="flex:1;min-width:0"><div class="mini t-${f.kind}"><i data-lucide="${kindIcon[f.kind]}"></i></div>
+      <h2>${f.name}</h2></div>
+      <button class="btn" onclick="openShare(${f.id})"><i data-lucide="link"></i><span class="lbl">Share</span></button>
+      <button class="btn" onclick="toast('Downloading…','download')"><i data-lucide="download"></i><span class="lbl">Download</span></button>
+      <button class="btn icon ghost" data-close><i data-lucide="x"></i></button></div>
+    <div class="viewer">${viewerHTML(f)}</div>
+    <div class="details"><span><i data-lucide="hard-drive"></i>${f.size}</span><span><i data-lucide="calendar"></i>${f.date}</span>
+      <span><i data-lucide="user"></i>${f.by}</span>${f.shared ? `<span><i data-lucide="link"></i>Shared</span>` : ''}</div>`, 'wide');
+}
+
+/* ---------- share ---------- */
+function openShare(id) {
+  const f = files.find(x => x.id === id);
+  const slug = Math.random().toString(36).slice(2, 12);
+  modal(`
+    <div class="modal-head"><h2>Share “${f.name}”</h2><button class="btn icon ghost" data-close><i data-lucide="x"></i></button></div>
+    <div class="modal-body">
+      <div class="linkbox"><input class="input" id="shareUrl" readonly value="https://files.example.com/s/${slug}">
+        <button class="btn primary" onclick="toast('Link copied')"><i data-lucide="copy"></i>Copy</button></div>
+      <label class="field">Expires
+        <select class="input"><option>Never</option><option>In 1 day</option><option selected>In 7 days</option><option>In 30 days</option></select></label>
+      <div class="opt"><div class="txt"><b>Require password</b><small>Visitors enter it before viewing</small></div><button class="switch" onclick="this.classList.toggle('on')"></button></div>
+      <div class="opt"><div class="txt"><b>Allow download</b><small>Turn off for view-only</small></div><button class="switch on" onclick="this.classList.toggle('on')"></button></div>
+      ${f.shared ? `<div><div class="muted" style="font-size:12px;margin-bottom:6px">Existing links</div><div class="existing">
+        <div class="item"><i data-lucide="link"></i><code>/s/k7Qm2xPaV9</code><span class="muted" style="flex:1">· 42 views · expires in 7 days</span>
+        <button class="btn icon ghost danger" title="Revoke" onclick="toast('Link revoked','trash-2')"><i data-lucide="trash-2"></i></button></div></div></div>` : ''}
+    </div>
+    <div class="modal-foot"><button class="btn" data-close>Cancel</button><button class="btn primary" onclick="closeModal();toast('Share link created')">Create link</button></div>`);
+}
+
+/* ---------- context menu ---------- */
+function closeMenu() { document.querySelectorAll('.menu').forEach(m => m.remove()); }
+function openMenu(anchor, id) {
+  closeMenu();
+  const r = anchor.getBoundingClientRect(), m = document.createElement('div'); m.className = 'menu';
+  m.innerHTML = `<button data-a="open"><i data-lucide="eye"></i>Open</button><button data-a="share"><i data-lucide="link"></i>Share</button>
+    <button data-a="dl"><i data-lucide="download"></i>Download</button><button data-a="rename"><i data-lucide="pencil"></i>Rename</button><hr>
+    <button data-a="del" style="color:var(--danger)"><i data-lucide="trash-2"></i>Delete</button>`;
+  m.style.top = (r.bottom + scrollY + 4) + 'px'; m.style.left = Math.max(8, r.right + scrollX - 180) + 'px';
+  document.body.appendChild(m); icons();
+  m.onclick = e => { const a = e.target.closest('button')?.dataset.a; closeMenu();
+    if (a === 'open') openPreview(id); if (a === 'share') openShare(id); if (a === 'dl') toast('Downloading…', 'download');
+    if (a === 'rename') toast('Rename (inline edit)', 'pencil'); if (a === 'del') toast('Moved to trash', 'trash-2'); };
+  setTimeout(() => document.addEventListener('click', closeMenu, { once: true }));
+}
+$('#avatarBtn').onclick = e => {
+  e.stopPropagation(); closeMenu();
+  const r = e.currentTarget.getBoundingClientRect(), m = document.createElement('div'); m.className = 'menu';
+  m.innerHTML = `<div style="padding:8px 10px"><b>admin</b><div class="muted" style="font-size:12px">Administrator · 12.4 GB used</div></div><hr>
+    <button onclick="showTab('admin')"><i data-lucide="layout-dashboard"></i>Admin dashboard</button>
+    <button><i data-lucide="key-round"></i>Change password</button><hr>
+    <button onclick="show('login')"><i data-lucide="log-out"></i>Sign out</button>`;
+  m.style.top = (r.bottom + 6) + 'px'; m.style.right = '16px'; m.style.position = 'fixed';
+  document.body.appendChild(m); icons();
+  setTimeout(() => document.addEventListener('click', closeMenu, { once: true }));
+};
+
+/* ---------- upload simulation ---------- */
+function simulateUpload() {
+  const names = ['IMG_2041.HEIC', 'meeting-recording.webm', 'notes.txt'];
+  let tray = $('.tray');
+  if (!tray) { tray = document.createElement('div'); tray.className = 'tray'; document.body.appendChild(tray); }
+  tray.innerHTML = `<div class="tray-head"><i data-lucide="upload"></i><span>Uploading ${names.length} files</span>
+    <button class="btn icon ghost" onclick="this.closest('.tray').remove()"><i data-lucide="x"></i></button></div>
+    ${names.map((n, i) => `<div class="up"><div class="row"><span class="n">${n}</span><span class="muted" id="p${i}">0%</span></div><div class="bar"><i id="b${i}"></i></div></div>`).join('')}`;
+  icons();
+  names.forEach((n, i) => { let p = 0; const t = setInterval(() => {
+    p = Math.min(100, p + Math.random() * 18 + 4);
+    const b = $('#b' + i), l = $('#p' + i); if (!b) return clearInterval(t);
+    b.style.width = p + '%'; l.textContent = p >= 100 ? 'Done' : Math.round(p) + '%';
+    if (p >= 100) { clearInterval(t); l.style.color = 'var(--ok)'; }
+  }, 250 + i * 120); });
+}
+$('#uploadBtn').onclick = simulateUpload;
+const drop = $('#drop');
+drop.onclick = simulateUpload;
+['dragenter', 'dragover'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); if (ev === 'drop' || !e.relatedTarget) drop.classList.remove('over'); if (ev === 'drop') simulateUpload(); }));
+
+/* ---------- shared tab ---------- */
+$('#sharedRows').innerHTML = shares.map(s => { const f = files.find(x => x.id === s.f); return `<tr>
+  <td><div class="row-name"><div class="mini t-${f.kind}">${thumbHTML(f, true)}</div>${f.name}${s.pw ? ` <span class="badge"><i data-lucide="lock" style="width:12px;height:12px"></i>Password</span>` : ''}</div></td>
+  <td class="hide-sm"><code class="muted">/s/${s.slug}</code></td><td class="muted hide-sm">${s.exp}</td><td class="muted">${s.views}</td>
+  <td class="actions"><button class="btn icon ghost" onclick="toast('Link copied')" title="Copy"><i data-lucide="copy"></i></button>
+    <button class="btn icon ghost danger" onclick="toast('Link revoked','trash-2')" title="Revoke"><i data-lucide="trash-2"></i></button></td></tr>`; }).join('');
+
+/* ---------- users tab ---------- */
+$('#userRows').innerHTML = users.map(u => `<tr>
+  <td><div class="row-name"><div class="avatar" style="width:32px;height:32px;cursor:default">${u.n.split(' ').map(x => x[0]).join('').slice(0, 2).toUpperCase()}</div>
+    <div><div>${u.n}</div><div class="muted" style="font-size:12px;font-weight:400">@${u.u}</div></div></div></td>
+  <td><span class="badge ${u.role === 'admin' ? 'accent' : ''}">${u.role === 'admin' ? '<i data-lucide="shield" style="width:12px;height:12px"></i>' : ''}${u.role}</span></td>
+  <td class="muted hide-sm">${u.used}</td>
+  <td class="hide-sm"><span class="badge ${u.status === 'Active' ? 'ok' : ''}">${u.status}</span></td>
+  <td class="actions">${u.role === 'admin' ? '' : `<button class="btn icon ghost" title="Reset password" onclick="toast('Temporary password generated','key-round')"><i data-lucide="key-round"></i></button>
+    <button class="btn icon ghost danger" title="Remove" onclick="toast('User disabled','user-x')"><i data-lucide="user-x"></i></button>`}</td></tr>`).join('');
+
+$('#addUserBtn').onclick = () => modal(`
+  <div class="modal-head"><h2>Add user</h2><button class="btn icon ghost" data-close><i data-lucide="x"></i></button></div>
+  <div class="modal-body">
+    <label class="field">Display name<input class="input" placeholder="Taylor Smith"></label>
+    <label class="field">Username<input class="input" placeholder="taylor"></label>
+    <label class="field">Temporary password
+      <div class="linkbox"><input class="input" value="plum-orbit-7392"><button class="btn icon" title="Generate"><i data-lucide="refresh-cw"></i></button></div></label>
+    <label class="field">Role<select class="input"><option>User</option><option>Admin</option></select></label>
+    <div class="opt"><div class="txt"><b>Require password change</b><small>On first sign-in</small></div><button class="switch on" onclick="this.classList.toggle('on')"></button></div>
+  </div>
+  <div class="modal-foot"><button class="btn" data-close>Cancel</button><button class="btn primary" onclick="closeModal();toast('User created')">Create user</button></div>`);
+
+$('#inviteBtn').onclick = () => modal(`
+  <div class="modal-head"><h2>Invite link</h2><button class="btn icon ghost" data-close><i data-lucide="x"></i></button></div>
+  <div class="modal-body">
+    <p class="muted" style="margin:0">Anyone with this link can create one account. It works once.</p>
+    <div class="linkbox"><input class="input" readonly value="https://files.example.com/invite/Qx81mPzA4cTe">
+      <button class="btn primary" onclick="toast('Invite copied')"><i data-lucide="copy"></i>Copy</button></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+      <label class="field">Role<select class="input"><option>User</option><option>Admin</option></select></label>
+      <label class="field">Expires<select class="input"><option>1 day</option><option selected>7 days</option><option>30 days</option></select></label>
+    </div>
+  </div>
+  <div class="modal-foot"><button class="btn" data-close>Done</button></div>`);
+
+renderFiles(); setThemeIcon();
+</script>
+</body>
+</html>
